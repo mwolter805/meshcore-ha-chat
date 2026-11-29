@@ -10,6 +10,7 @@ import './pages/chat-page';
 import './pages/devices-page';
 import './pages/nodes-page';
 import './pages/settings-page';
+import './pages/filters-page';
 import './components/trace-dialog';
 import './components/target-picker';
 
@@ -20,7 +21,7 @@ export class MeshCorePanel extends LitElement {
   @property({ type: Object }) panel?: Record<string, unknown>;
 
   @state() private _config: PanelConfig | null = null;
-  @state() private _activeTab: 'chat' | 'devices' | 'nodes' | 'settings' = 'chat';
+  @state() private _activeTab: 'chat' | 'devices' | 'nodes' | 'filters' | 'settings' = 'chat';
   // managedDevices removed — devices-page.ts fetches its own data
   @state() private _devices: MeshCoreDevice[] = [];
   @state() private _contacts: Contact[] = [];
@@ -809,6 +810,11 @@ export class MeshCorePanel extends LitElement {
             Nodes
           </button>
           <button
+            class=${this._activeTab === 'filters' ? 'active' : ''}
+            @click=${() => (this._activeTab = 'filters')}>
+            Spam & Filters
+          </button>
+          <button
             class=${this._activeTab === 'settings' ? 'active' : ''}
             @click=${() => (this._activeTab = 'settings')}>
             Settings
@@ -871,6 +877,11 @@ export class MeshCorePanel extends LitElement {
             .narrow=${this.narrow}
             @node-action=${this._handleNodeAction}
             @contacts-changed=${() => this._loadDeviceData()}></meshcore-nodes-page>`;
+      case 'filters':
+        return html`
+          <meshcore-filters-page
+            .hass=${this.hass}
+            .config=${this._config}></meshcore-filters-page>`;
       case 'settings':
         return html`
           <meshcore-settings-page

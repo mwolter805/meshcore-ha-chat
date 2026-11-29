@@ -243,6 +243,66 @@ export async function executeLocal(
   }
 }
 
+
+
+export interface SpamFilterRule {
+  id: string;
+  enabled: boolean;
+  field: 'sender' | 'text' | 'channel';
+  pattern: string;
+  action: 'block' | 'allow';
+}
+
+export interface SpamFilterConfig {
+  enabled: boolean;
+  rules: SpamFilterRule[];
+  filtered_count: number;
+}
+
+export interface RepeaterFilterRule {
+  index: number;
+  summary: string;
+  detail: string;
+  detail_error?: string;
+}
+
+export interface RepeaterFilterSnapshot {
+  target_prefix: string;
+  status: string;
+  stats: string;
+  rules: RepeaterFilterRule[];
+  raw_listing: string[];
+  read_only: boolean;
+  retrieved_at: string;
+}
+
+export async function getSpamFilter(hass: HomeAssistant): Promise<SpamFilterConfig> {
+  return hass.callWS<SpamFilterConfig>({ type: 'meshcore_chat/get_spam_filter' });
+}
+
+export async function setSpamFilter(
+  hass: HomeAssistant,
+  enabled: boolean,
+  rules: SpamFilterRule[],
+): Promise<SpamFilterConfig> {
+  return hass.callWS<SpamFilterConfig>({
+    type: 'meshcore_chat/set_spam_filter', enabled, rules,
+  });
+}
+
+export async function getRepeaterFilters(
+  hass: HomeAssistant,
+  targetPrefix: string,
+  entryId?: string,
+): Promise<RepeaterFilterSnapshot> {
+  const msg: Record<string, unknown> = {
+    type: 'meshcore_chat/get_repeater_filters', target_prefix: targetPrefix,
+  };
+  if (entryId) msg.entry_id = entryId;
+  return hass.callWS<RepeaterFilterSnapshot>(msg);
+}
+
+
 /**
  * Execute a remote command on a target device
  */
