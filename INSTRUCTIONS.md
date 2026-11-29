@@ -10,11 +10,12 @@ If you're brand new to MeshCore itself, [meshcore.io](https://meshcore.io) is th
 
 ## Quick start
 
-The panel lives in the HA sidebar under **MeshCore Chat**. It opens to the **Chat** tab; three more tabs sit along the top header: **Devices**, **Nodes**, **Settings**.
+The panel lives in the HA sidebar under **MeshCore Chat**. It opens to the **Chat** tab; four more tabs sit along the top header: **Devices**, **Nodes**, **Spam & Filters**, **Settings**.
 
 - **Chat** — channels, DMs, message history, cross-conversation search, and per-message route popups (click any message bubble for Copy / Reply, plus the route metadata: hop sequence, SNR, RSSI, and exact receive timestamp).
 - **Devices** — per-device sensor cards for every managed repeater and client, plus action buttons (Flood Advert, Sync Clock, Req Telemetry, Req Status, Issue Command, Reboot).
 - **Nodes** — full network discovery view. Every node the companion has heard, filterable by Added vs Discovered and by node type.
+- **Spam & Filters** — configure local inbound-chat regex rules (ordered block/allow rules) and inspect the read-only filter rules, counters and status on managed J. Hubert filter repeaters. Repeater rules are read from the remote firmware; they are not edited here.
 - **Settings** — your companion's profile, radio configuration, location source, identity, and a local Issue Command launcher. The companion card shows the same rich sensor tiles managed devices get (battery, signal, radio activity, message counts) plus a diagnostics table — but only once you enable **Self Diagnostics** in the upstream meshcore integration's options (it's off by default; the tiles self-hide until then). Those entities are created by the upstream integration; the chat panel only renders them.
 
 The header carries a device switcher (when more than one upstream `meshcore` config entry is present) plus a connection status indicator. If the badge says **Offline**, the companion radio isn't talking to HA — fix that in the upstream integration before the chat panel can do anything useful.
@@ -36,6 +37,7 @@ The actions below are restricted to users with **administrator** rights on your 
 | Settings → Key Management | Regenerate identity · Import identity |
 | Companion → Issue Command | Send any command to the local companion |
 | Devices tab → Issue Command | Send any command to a managed remote device |
+| Spam & Filters | Save local spam-filter rules · read repeater filter configuration (remote commands) |
 | Manage → Contacts | Add / Remove / Block · Clear Discovered |
 | Manage → Channels | Add / Edit / Remove (incl. channel-key changes) |
 | Devices → neighbor table | Remove neighbor · Cleanup stale neighbors |
@@ -46,6 +48,19 @@ This is enforced at the WebSocket layer, not just the UI — a hand-crafted WS r
 ---
 
 ## Common tasks
+
+### Spam filtering and repeater rules
+
+Open **Spam & Filters**.
+
+**Home Assistant chat filtering** is separate from repeater forwarding. It suppresses matching inbound messages before MeshCore Chat archives them or increments unread counts; it does not stop the repeater forwarding those packets to other mesh nodes. Enable the filter, add a rule, and save. Rules are evaluated in order, and the first match wins:
+
+- **Block** suppresses the matching inbound message.
+- **Allow** exempts the matching message from later rules. Put allow exceptions above broad block rules.
+- Match against **Sender**, **Message text**, or **Channel**. Patterns are case-insensitive regular expressions, up to 256 characters.
+- Outgoing messages are never filtered. The blocked-message count is for the current Home Assistant session.
+
+**Repeater firmware filters** are shown in the lower section. Choose a managed repeater and select **Refresh repeater filters**. The integration reads the repeater's filter status, paginated rule list, full per-rule details, and statistics. This is read-only: changes must still be made through the repeater's own CLI. The repeater must be reachable and the managed-device admin password must be configured when its firmware requires login. The viewer is intended for J. Hubert's repeater-filter firmware; other firmware may not implement these commands.
 
 ### Adding a contact (Discovered → Added)
 

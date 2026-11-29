@@ -4,6 +4,11 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Configurable, ordered regex spam filtering for inbound MeshCore Chat messages, with block/allow rules and a session counter.
+- A read-only repeater-filter viewer for J. Hubert filter firmware, retrieving paginated `filter list` output, per-rule `filter get` details, status and statistics.
+
 ### Fixed
 
 - **A conversation shows "1 new" for a message you already read.** When a message arrived while you were reading at the bottom of a conversation, it was not marked as read. After you switched to another conversation, the first one showed an unread badge for that message. Messages that arrive while you are at the bottom are now marked as read.
@@ -185,3 +190,4 @@ Via HACS — see the [README's Installation section](./README.md#installation). 
 ### Upgrading
 
 First tagged release — no migration. If you've been tracking `main` via HACS, switch HACS to track tagged releases and pin v0.2.0.
+

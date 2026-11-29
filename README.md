@@ -17,6 +17,7 @@ Works as a **companion** to the [core meshcore integration](https://github.com/m
 - Unread counts, delivery status
 - Live device telemetry, neighbor tables, and remote command issue from the same UI
 - Network-wide node discovery view (typically hundreds of nodes)
+- Ordered regex spam filtering for incoming chat, plus a read-only viewer for J. Hubert repeater-filter rules and statistics
 
 ## Screenshots
 
