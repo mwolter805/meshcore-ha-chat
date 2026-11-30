@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
+from collections import deque
 
 import pytest
 
@@ -13,6 +14,7 @@ def _filter(enabled: bool = True, rules: list[dict] | None = None) -> SpamFilter
     instance.enabled = enabled
     instance.rules = rules or []
     instance.filtered_count = 0
+    instance.activity_log = deque(maxlen=250)
     instance._store = MagicMock()
     instance._store.async_save = AsyncMock()
     return instance
@@ -59,3 +61,34 @@ async def test_update_persists_enabled_state_and_rules() -> None:
     assert spam.enabled is True
     assert len(spam.rules) == 1
     spam._store.async_save.assert_awaited_once()
+
+
+def test_blocked_message_is_added_to_activity_log() -> None:
+    spam = _filter(rules=[{
+        "id": "rule-7", "enabled": True, "field": "text",
+        "pattern": "crypto", "action": "block",
+    }])
+    assert spam.should_filter({
+        "sender_name": "PromoNode", "message": "Free crypto offer", "channel": "General",
+    })
+    entry = spam.activity_as_dict()["entries"][0]
+    assert entry["sender"] == "PromoNode"
+    assert entry["message"] == "Free crypto offer"
+    assert entry["channel"] == "General"
+    assert entry["field"] == "text"
+    assert entry["pattern"] == "crypto"
+    assert entry["rule_id"] == "rule-7"
+    assert entry["timestamp"].endswith("+00:00")
+
+
+def test_activity_log_is_bounded_and_can_be_cleared() -> None:
+    spam = _filter(rules=[{
+        "id": "1", "enabled": True, "field": "text",
+        "pattern": ".*", "action": "block",
+    }])
+    for index in range(300):
+        spam.should_filter({"sender_name": "sender", "message": f"message {index}"})
+    assert len(spam.activity_as_dict()["entries"]) == 250
+    assert spam.activity_as_dict()["entries"][0]["message"] == "message 299"
+    spam.clear_activity_log()
+    assert spam.activity_as_dict()["entries"] == []
