@@ -221,3 +221,8 @@ The integration should be fairly easy to understand and navigate, for instructio
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+
+### Spam-filter activity log
+
+The Spam & Filters page includes a bounded activity log of messages blocked by local Home Assistant rules. Each entry records the timestamp, sender, channel, message text, matched field and regex, and rule ID. The in-memory log retains the latest 250 matches, can be refreshed or cleared from the page, and resets when Home Assistant restarts. It does not change repeater firmware filters.
