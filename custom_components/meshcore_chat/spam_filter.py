@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import deque
+from datetime import datetime, timezone
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -13,6 +15,7 @@ STORAGE_VERSION = 1
 STORAGE_KEY = "meshcore_chat.spam_filter"
 MAX_RULES = 64
 MAX_PATTERN_LENGTH = 256
+MAX_LOG_ENTRIES = 250
 VALID_FIELDS = {"sender", "text", "channel"}
 VALID_ACTIONS = {"block", "allow"}
 
@@ -29,6 +32,7 @@ class SpamFilterStore:
         self.enabled = False
         self.rules: list[dict[str, Any]] = []
         self.filtered_count = 0
+        self.activity_log: deque[dict[str, Any]] = deque(maxlen=MAX_LOG_ENTRIES)
 
     async def async_load(self) -> None:
         data = await self._store.async_load()
@@ -37,6 +41,7 @@ class SpamFilterStore:
         self.enabled = bool(data.get("enabled", False))
         self.rules = self._validate_rules(data.get("rules", []))
         self.filtered_count = 0  # Session-only statistic; never restored from disk.
+        self.activity_log.clear()  # Bounded, in-memory activity history.
 
     @staticmethod
     def _validate_rules(raw_rules: Any) -> list[dict[str, Any]]:
@@ -103,6 +108,15 @@ class SpamFilterStore:
             if matched:
                 if rule["action"] == "block":
                     self.filtered_count += 1
+                    self.activity_log.appendleft({
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "sender": values["sender"][:160] or "Unknown sender",
+                        "message": values["text"][:500],
+                        "channel": values["channel"][:120],
+                        "field": rule["field"],
+                        "pattern": rule["pattern"],
+                        "rule_id": rule["id"],
+                    })
                     return True
                 return False
         return False
@@ -117,13 +131,16 @@ class SpamFilterStore:
             _LOGGER.exception("Failed to save MeshCore Chat spam-filter settings")
             raise
 
-    async def async_record_filtered(self) -> None:
-        """Keep the hit counter in memory; never write once per spam packet.
+    def clear_activity_log(self) -> None:
+        """Clear the in-memory blocked-message activity history."""
+        self.activity_log.clear()
 
-        Persisting on every match would turn a burst of spam into a burst of
-        disk writes. The current-session count is included in the next
-        explicit settings save and is reset when HA restarts.
-        """
+    def activity_as_dict(self) -> dict[str, Any]:
+        """Return a safe, bounded copy of recent blocked-message events."""
+        return {"entries": list(self.activity_log), "max_entries": MAX_LOG_ENTRIES}
+
+    async def async_record_filtered(self) -> None:
+        """Compatibility hook; activity is recorded synchronously in should_filter."""
 
     def as_dict(self) -> dict[str, Any]:
         return {

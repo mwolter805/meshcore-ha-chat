@@ -449,6 +449,8 @@ def async_register_ws_commands(hass: HomeAssistant) -> None:
     # Spam filtering and repeater filter inspection
     websocket_api.async_register_command(hass, ws_get_spam_filter)
     websocket_api.async_register_command(hass, ws_set_spam_filter)
+    websocket_api.async_register_command(hass, ws_get_spam_filter_log)
+    websocket_api.async_register_command(hass, ws_clear_spam_filter_log)
     websocket_api.async_register_command(hass, ws_get_repeater_filters)
 
     # Message store commands
@@ -3216,6 +3218,39 @@ async def ws_set_spam_filter(hass, connection, msg):
         connection.send_error(msg["id"], "invalid", str(ex))
     except Exception as ex:
         _ws_send_error_safe(connection, msg["id"], ex, handler="ws_set_spam_filter")
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/get_spam_filter_log",
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_get_spam_filter_log(hass, connection, msg):
+    """Return recent messages blocked by the local spam filter."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    connection.send_result(msg["id"], runtime.spam_filter.activity_as_dict())
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/clear_spam_filter_log",
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_clear_spam_filter_log(hass, connection, msg):
+    """Clear recent blocked-message activity without changing filter rules."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    runtime.spam_filter.clear_activity_log()
+    connection.send_result(msg["id"], runtime.spam_filter.activity_as_dict())
 
 
 @websocket_api.websocket_command({
