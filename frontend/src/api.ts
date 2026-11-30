@@ -259,6 +259,21 @@ export interface SpamFilterConfig {
   filtered_count: number;
 }
 
+export interface SpamFilterLogEntry {
+  timestamp: string;
+  sender: string;
+  message: string;
+  channel: string;
+  field: 'sender' | 'text' | 'channel';
+  pattern: string;
+  rule_id: string;
+}
+
+export interface SpamFilterLog {
+  entries: SpamFilterLogEntry[];
+  max_entries: number;
+}
+
 export interface RepeaterFilterRule {
   index: number;
   summary: string;
@@ -288,6 +303,14 @@ export async function setSpamFilter(
   return hass.callWS<SpamFilterConfig>({
     type: 'meshcore_chat/set_spam_filter', enabled, rules,
   });
+}
+
+export async function getSpamFilterLog(hass: HomeAssistant): Promise<SpamFilterLog> {
+  return hass.callWS<SpamFilterLog>({ type: 'meshcore_chat/get_spam_filter_log' });
+}
+
+export async function clearSpamFilterLog(hass: HomeAssistant): Promise<SpamFilterLog> {
+  return hass.callWS<SpamFilterLog>({ type: 'meshcore_chat/clear_spam_filter_log' });
 }
 
 export async function getRepeaterFilters(

@@ -491,7 +491,17 @@ export class MeshCorePanel extends LitElement {
 
       .page-container > * {
         flex: 1;
+        min-width: 0;
+        min-height: 0;
         overflow: hidden;
+      }
+
+      /* The filters page owns its own vertical scroll area. The generic page
+         rule above clips page hosts, so explicitly allow this host to scroll. */
+      .page-container > meshcore-filters-page {
+        min-height: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
       }
 
       .error-banner {

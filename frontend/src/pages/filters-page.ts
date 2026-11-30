@@ -3,7 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { HomeAssistant, PanelConfig, ManagedDevice } from '../types';
 import {
   getManagedDevices, getSpamFilter, setSpamFilter, getRepeaterFilters,
-  type SpamFilterRule, type RepeaterFilterSnapshot,
+  getSpamFilterLog, clearSpamFilterLog,
+  type SpamFilterRule, type RepeaterFilterSnapshot, type SpamFilterLogEntry,
 } from '../api';
 import { panelStyles } from '../styles';
 
@@ -15,6 +16,8 @@ export class FiltersPage extends LitElement {
   @state() private _enabled = false;
   @state() private _rules: SpamFilterRule[] = [];
   @state() private _filteredCount = 0;
+  @state() private _logEntries: SpamFilterLogEntry[] = [];
+  @state() private _loadingLog = false;
   @state() private _repeaters: ManagedDevice[] = [];
   @state() private _target = '';
   @state() private _snapshot: RepeaterFilterSnapshot | null = null;
@@ -28,8 +31,8 @@ export class FiltersPage extends LitElement {
   @state() private _newPattern = '';
 
   static styles = [panelStyles, css`
-    :host { display:block; height:100%; overflow:auto; }
-    .wrap { max-width:1100px; margin:0 auto; padding:20px; }
+    :host { display:block; flex:1 1 auto; min-width:0; min-height:0; height:auto; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
+    .wrap { max-width:1100px; margin:0 auto; padding:20px; box-sizing:border-box; }
     .section { background:var(--card-background-color); border:1px solid var(--divider-color); border-radius:12px; padding:18px; margin-bottom:16px; }
     h2 { margin:0 0 8px; font-size:18px; }
     .muted { color:var(--secondary-text-color); font-size:13px; line-height:1.5; }
@@ -46,6 +49,9 @@ export class FiltersPage extends LitElement {
     .status { margin-top:10px; color:var(--secondary-text-color); font-size:13px; }
     .error { color:var(--error-color); }
     .snapshot { margin-top:14px; }
+    .log-entry { border-top:1px solid var(--divider-color); padding:12px 0; }
+    .log-meta { display:flex; flex-wrap:wrap; gap:8px 14px; color:var(--secondary-text-color); font-size:12px; }
+    .log-message { margin:7px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
     .rule-card { border-top:1px solid var(--divider-color); padding:12px 0; }
     .rule-head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .index { color:var(--secondary-text-color); font-variant-numeric:tabular-nums; }
@@ -70,11 +76,38 @@ export class FiltersPage extends LitElement {
       this._rules = filter.rules || [];
       this._filteredCount = filter.filtered_count || 0;
       this._repeaters = devices.repeaters || [];
+      await this._loadLog();
       if (!this._target && this._repeaters.length) this._target = this._repeaters[0].pubkey_prefix;
     } catch (error) {
       this._error = this._errorText(error);
     } finally {
       this._loading = false;
+    }
+  }
+
+  private async _loadLog(): Promise<void> {
+    if (!this.hass) return;
+    this._loadingLog = true;
+    try {
+      const result = await getSpamFilterLog(this.hass);
+      this._logEntries = result.entries || [];
+    } catch (error) {
+      this._error = this._errorText(error);
+    } finally {
+      this._loadingLog = false;
+    }
+  }
+
+  private async _clearLog(): Promise<void> {
+    if (!this.hass) return;
+    this._loadingLog = true;
+    try {
+      const result = await clearSpamFilterLog(this.hass);
+      this._logEntries = result.entries || [];
+    } catch (error) {
+      this._error = this._errorText(error);
+    } finally {
+      this._loadingLog = false;
     }
   }
 
@@ -176,6 +209,28 @@ export class FiltersPage extends LitElement {
             <button class="secondary" @click=${this._addRule}>Add rule</button>
           </div>
           <div class="toolbar"><button @click=${this._save} ?disabled=${this._saving}>${this._saving ? 'Saving…' : 'Save spam-filter settings'}</button></div>
+        </section>
+
+        <section class="section">
+          <h2>Blocked-message activity</h2>
+          <p class="muted">Recent messages suppressed by the Home Assistant spam filter. The log is held in memory, clears when Home Assistant restarts, and keeps the latest 250 matches.</p>
+          <div class="toolbar">
+            <strong>${this._logEntries.length} logged ${this._logEntries.length === 1 ? 'message' : 'messages'}</strong>
+            <button class="secondary" @click=${this._loadLog} ?disabled=${this._loadingLog}>${this._loadingLog ? 'Loading…' : 'Refresh log'}</button>
+            <button class="danger" @click=${this._clearLog} ?disabled=${this._loadingLog || this._logEntries.length === 0}>Clear log</button>
+          </div>
+          ${this._logEntries.length === 0 ? html`<p class="status">No blocked messages recorded yet.</p>` : this._logEntries.map(entry => html`
+            <div class="log-entry">
+              <div class="log-meta">
+                <span>${new Date(entry.timestamp).toLocaleString()}</span>
+                <strong>${entry.sender || 'Unknown sender'}</strong>
+                ${entry.channel ? html`<span>Channel: ${entry.channel}</span>` : nothing}
+                <span>Matched ${entry.field}: <code>${entry.pattern}</code></span>
+                <span>Rule: ${entry.rule_id}</span>
+              </div>
+              <p class="log-message">${entry.message || '(empty message)'}</p>
+            </div>
+          `)}
         </section>
 
         <section class="section">
