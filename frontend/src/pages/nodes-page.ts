@@ -269,6 +269,7 @@ export class NodesPage extends LitElement {
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     .sync-btn {
