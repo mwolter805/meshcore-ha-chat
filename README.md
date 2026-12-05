@@ -17,6 +17,8 @@ Works as a **companion** to the [core meshcore integration](https://github.com/m
 - Unread counts, delivery status
 - Live device telemetry, neighbor tables, and remote command issue from the same UI
 - Network-wide node discovery view (typically hundreds of nodes)
+- Ordered regex spam filtering for incoming chat, plus a read-only viewer for J. Hubert repeater-filter rules and statistics
+- Added local machine learning intelligence for spam classification and filtering.
 
 ## Screenshots
 
@@ -220,3 +222,8 @@ The integration should be fairly easy to understand and navigate, for instructio
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+
+### Spam-filter activity log
+
+The Spam & Filters page includes a bounded activity log of messages blocked by local Home Assistant rules. Each entry records the timestamp, sender, channel, message text, matched field and regex, and rule ID. The in-memory log retains the latest 250 matches, can be refreshed or cleared from the page, and resets when Home Assistant restarts. It does not change repeater firmware filters.

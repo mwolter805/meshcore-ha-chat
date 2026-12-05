@@ -42,6 +42,7 @@ from .const import (
 )
 from .channel_scopes import ChannelScopeStore
 from .message_store import MessageStore
+from .spam_filter import SpamFilterStore
 from .panel import async_register_panel, async_remove_panel
 from .unread_tracking import EVENT_UNREAD_UPDATED, UnreadTracker
 from .utils import (
@@ -66,6 +67,7 @@ class MeshCoreChatRuntimeData:
     """
 
     store: MessageStore
+    spam_filter: SpamFilterStore | None = None
 
 
 # Type alias for ConfigEntry parameterized with our runtime data shape.
@@ -163,7 +165,9 @@ async def async_setup_entry(
     # Per-entry runtime state lives on entry.runtime_data (Bronze pattern,
     # post-2024.6). Process-global singletons (panel registration, WS
     # commands, unread tracker) continue to live on hass.data[DOMAIN].
-    entry.runtime_data = MeshCoreChatRuntimeData(store=store)
+    spam_filter = SpamFilterStore(hass)
+    await spam_filter.async_load()
+    entry.runtime_data = MeshCoreChatRuntimeData(store=store, spam_filter=spam_filter)
 
     # Best-effort retention pass at startup. Failures here must not block
     # setup — they are logged and we continue.
@@ -347,6 +351,15 @@ def _make_message_handler(hass: HomeAssistant, entry_id: str):
             return
 
         data = event.data or {}
+        entry = hass.config_entries.async_get_entry(entry_id)
+        runtime = entry.runtime_data if entry and isinstance(entry.runtime_data, MeshCoreChatRuntimeData) else None
+        if runtime and runtime.spam_filter and runtime.spam_filter.should_filter(data):
+            try:
+                await runtime.spam_filter.async_record_filtered()
+            except Exception as ex:  # Filtering still applies if the counter cannot be saved.
+                _LOGGER.warning("Could not persist spam-filter counter: %s", ex)
+            _LOGGER.debug("Suppressed inbound MeshCore message matching local spam-filter rules")
+            return
         entity_id = data.get("entity_id")
         if not entity_id:
             # Without an entity_id we don't know which conversation to write

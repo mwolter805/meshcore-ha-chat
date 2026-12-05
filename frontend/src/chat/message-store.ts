@@ -7,7 +7,7 @@ import type {
   StoredMessage,
 } from '../types';
 import { generateId, extractMentions, toClientMessage, deriveFloodScope } from './message-parser';
-import { getMessagesAround } from '../api';
+import { getMessagesAround, getSpamFilter, type SpamFilterConfig } from '../api';
 import {
   CHANNEL_PREFIX_REGEX,
   FETCH_MAX_RETRIES,
@@ -43,6 +43,7 @@ export class MessageStore {
   private _onChange: (() => void) | null = null;
   private _fetchDebounce: ReturnType<typeof setTimeout> | null = null;
   private _active = false;
+  private _spamFilter: SpamFilterConfig | null = null;
 
   // Lazy loading state
   private _hasOlderMessages = true;
@@ -656,14 +657,23 @@ export class MessageStore {
    * Subscribe to real-time WebSocket events for instant message display.
    */
   private async _subscribeRealtime(entityId: string): Promise<void> {
-    if (!this._hass) return;
+    const hass = this._hass;
+    if (!hass) return;
     const generation = this._realtimeGeneration;
+
+    // Cache the same persisted rules used by the backend store. This keeps
+    // blocked messages from flashing into the live chat before the next poll.
+    try {
+      this._spamFilter = await getSpamFilter(hass);
+    } catch {
+      this._spamFilter = null; // Fail open if the filter API is unavailable.
+    }
 
     const unsubs: Array<() => void> = [];
 
     try {
       // meshcore_message — incoming & outgoing messages
-      const unsubMsg = await this._hass.connection.subscribeEvents(
+      const unsubMsg = await hass.connection.subscribeEvents(
         (event: HassEvent) => {
           if (generation === this._realtimeGeneration && this._active && this._entityId === entityId && event.data.entity_id === entityId) {
             this._handleRealtimeMessage(event.data);
@@ -678,7 +688,7 @@ export class MessageStore {
       }
 
       // meshcore_delivery_update — delivery status updates
-      const unsubDelivery = await this._hass.connection.subscribeEvents(
+      const unsubDelivery = await hass.connection.subscribeEvents(
         (event: HassEvent) => {
           if (generation === this._realtimeGeneration && this._active && this._entityId === entityId && event.data.entity_id === entityId) {
             this._handleDeliveryUpdate(event.data);
@@ -692,11 +702,44 @@ export class MessageStore {
         return;
       }
 
+      const unsubFilter = await hass.connection.subscribeEvents(() => {
+        getSpamFilter(hass).then(config => {
+          if (generation === this._realtimeGeneration) this._spamFilter = config;
+        }).catch(() => { /* Keep the last known filter if refresh fails. */ });
+      }, 'meshcore_chat_spam_filter_updated');
+      unsubs.push(unsubFilter);
+      if (generation !== this._realtimeGeneration) {
+        unsubs.forEach(fn => fn());
+        return;
+      }
+
       this._realtimeSubscriptions = unsubs;
     } catch (err) {
       unsubs.forEach((fn) => fn());
       throw err;
     }
+  }
+
+  /** Apply the cached local spam rules to inbound live events. */
+  private _shouldFilterRealtimeMessage(data: Record<string, unknown>): boolean {
+    const config = this._spamFilter;
+    if (!config?.enabled || data.outgoing === true) return false;
+    const values: Record<string, string> = {
+      sender: String(data.sender_name || data.sender || data.pubkey_prefix || ''),
+      text: String(data.message ?? data.text ?? ''),
+      channel: String(data.channel || data.channel_name || ''),
+    };
+    for (const rule of config.rules || []) {
+      if (!rule.enabled) continue;
+      try {
+        if (new RegExp(rule.pattern, 'i').test(values[rule.field])) {
+          return rule.action === 'block';
+        }
+      } catch {
+        // Invalid patterns are rejected by the backend; ignore stale corruption.
+      }
+    }
+    return false;
   }
 
   /**
@@ -706,6 +749,7 @@ export class MessageStore {
    */
   private _handleRealtimeMessage(eventData: Record<string, unknown>): void {
     if (eventData.entry_id && this._config.entry_id && eventData.entry_id !== this._config.entry_id) return;
+    if (this._shouldFilterRealtimeMessage(eventData)) return;
     const sender = String(eventData.sender_name || eventData.sender || eventData.pubkey_prefix || eventData.contact_public_key || 'Unknown');
     const text = (eventData.message ?? eventData.text) as string;
     const isOutgoing = typeof eventData.outgoing === 'boolean' ? eventData.outgoing : sender === this._config.node_name;

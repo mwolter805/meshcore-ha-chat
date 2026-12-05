@@ -15,6 +15,7 @@ import inspect
 import json
 import logging
 import os
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -444,6 +445,17 @@ def async_register_ws_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_get_contacts_paginated)
     websocket_api.async_register_command(hass, ws_get_node_counts)
     websocket_api.async_register_command(hass, ws_clear_discovered_contacts)
+
+    # Spam filtering and repeater filter inspection
+    websocket_api.async_register_command(hass, ws_get_spam_filter)
+    websocket_api.async_register_command(hass, ws_set_spam_filter)
+    websocket_api.async_register_command(hass, ws_get_spam_filter_log)
+    websocket_api.async_register_command(hass, ws_clear_spam_filter_log)
+    websocket_api.async_register_command(hass, ws_get_spam_learning)
+    websocket_api.async_register_command(hass, ws_set_spam_learning)
+    websocket_api.async_register_command(hass, ws_train_spam_learning)
+    websocket_api.async_register_command(hass, ws_remove_spam_training_example)
+    websocket_api.async_register_command(hass, ws_get_repeater_filters)
 
     # Message store commands
     websocket_api.async_register_command(hass, ws_get_stored_messages)
@@ -3159,6 +3171,279 @@ def ws_set_contact_blocked(
 # ================================================================
 # Message Store commands
 # ================================================================
+
+
+
+
+# ─── meshcore_chat/spam_filter ──────────────────────────────────────────
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/get_spam_filter",
+})
+@websocket_api.async_response
+async def ws_get_spam_filter(hass, connection, msg):
+    """Return the local inbound-message spam-filter configuration."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None:
+        connection.send_error(msg["id"], "not_found", "MeshCore Chat is not configured")
+        return
+    if runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    connection.send_result(msg["id"], runtime.spam_filter.as_dict())
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/set_spam_filter",
+    vol.Required("enabled"): bool,
+    vol.Required("rules"): list,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_set_spam_filter(hass, connection, msg):
+    """Validate and persist local spam-filter rules."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None:
+        connection.send_error(msg["id"], "not_found", "MeshCore Chat is not configured")
+        return
+    if runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    try:
+        await runtime.spam_filter.async_update(msg["enabled"], msg["rules"])
+        hass.bus.async_fire("meshcore_chat_spam_filter_updated")
+        connection.send_result(msg["id"], runtime.spam_filter.as_dict())
+    except (TypeError, ValueError) as ex:
+        connection.send_error(msg["id"], "invalid", str(ex))
+    except Exception as ex:
+        _ws_send_error_safe(connection, msg["id"], ex, handler="ws_set_spam_filter")
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/get_spam_filter_log",
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_get_spam_filter_log(hass, connection, msg):
+    """Return recent messages blocked by the local spam filter."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    connection.send_result(msg["id"], runtime.spam_filter.activity_as_dict())
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/clear_spam_filter_log",
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_clear_spam_filter_log(hass, connection, msg):
+    """Clear recent blocked-message activity without changing filter rules."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    runtime.spam_filter.clear_activity_log()
+    connection.send_result(msg["id"], runtime.spam_filter.activity_as_dict())
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/get_spam_learning",
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_get_spam_learning(hass, connection, msg):
+    """Return local classifier settings, statistics and training examples."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    connection.send_result(msg["id"], runtime.spam_filter.learner.as_dict())
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/set_spam_learning",
+    vol.Required("enabled"): bool,
+    vol.Required("mode"): str,
+    vol.Required("threshold"): vol.Coerce(float),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_set_spam_learning(hass, connection, msg):
+    """Persist local learning engine settings."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    try:
+        await runtime.spam_filter.learner.async_configure(
+            msg["enabled"], msg["mode"], msg["threshold"]
+        )
+        connection.send_result(msg["id"], runtime.spam_filter.learner.as_dict())
+    except (TypeError, ValueError) as ex:
+        connection.send_error(msg["id"], "invalid", str(ex))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/train_spam_learning",
+    vol.Required("text"): str,
+    vol.Required("label"): str,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_train_spam_learning(hass, connection, msg):
+    """Add an explicitly labelled example to the on-device classifier."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    try:
+        result = await runtime.spam_filter.learner.async_train(msg["text"], msg["label"])
+        connection.send_result(msg["id"], result)
+    except (TypeError, ValueError) as ex:
+        connection.send_error(msg["id"], "invalid", str(ex))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/remove_spam_training_example",
+    vol.Required("label"): str,
+    vol.Required("index"): int,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_remove_spam_training_example(hass, connection, msg):
+    """Remove a labelled example from the local classifier."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    try:
+        result = await runtime.spam_filter.learner.async_remove_example(msg["label"], msg["index"])
+        connection.send_result(msg["id"], result)
+    except (TypeError, ValueError) as ex:
+        connection.send_error(msg["id"], "invalid", str(ex))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/get_repeater_filters",
+    vol.Required("target_prefix"): str,
+    vol.Optional("entry_id"): str,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_get_repeater_filters(hass, connection, msg):
+    """Read J. Hubert repeater-filter status, rules and counters remotely.
+
+    The firmware limits CLI replies to 160 bytes. `filter list` is therefore
+    paginated by the repeater; full rule details are then fetched individually.
+    This endpoint is deliberately read-only.
+    """
+    coordinator = _get_coordinator(hass, msg.get("entry_id"))
+    if not coordinator:
+        connection.send_error(msg["id"], "not_found", "No MeshCore coordinator found")
+        return
+    target_prefix = msg["target_prefix"].strip()
+    repeater = next((r for r in coordinator._tracked_repeaters
+                     if r.get("pubkey_prefix") == target_prefix), None)
+    if repeater is None:
+        connection.send_error(msg["id"], "not_found", "Target is not a managed repeater")
+        return
+    contact = (coordinator.api.contact_by_prefix(target_prefix) if _modern_parent(coordinator.api)
+               else coordinator.api.mesh_core.get_contact_by_key_prefix(target_prefix))
+    if not contact:
+        connection.send_error(msg["id"], "not_found", "Repeater contact not found")
+        return
+
+    try:
+        password = repeater.get("password")
+        if password:
+            await _parent_command(hass, connection, msg, coordinator,
+                                  "send_login_sync", contact, password)
+
+        async def run_cli(command: str) -> str:
+            result = await _parent_command(hass, connection, msg, coordinator,
+                                           "send_cmd", contact, command)
+            failure = _command_failure(result)
+            if failure:
+                raise HomeAssistantError(failure)
+            response = _format_event_response(result)
+            # Depending on the installed meshcore-py version, CLI text may be
+            # wrapped in a small response dictionary rather than returned as
+            # a bare string. Unwrap known text fields for predictable parsing.
+            try:
+                decoded = json.loads(response)
+            except (TypeError, ValueError):
+                decoded = None
+            if isinstance(decoded, dict):
+                for key in ("text", "message", "response", "output", "result"):
+                    value = decoded.get(key)
+                    if isinstance(value, str):
+                        return value
+            return response
+
+        status = await run_cli("filter")
+        stats = await run_cli("filter stats")
+        rules: list[dict[str, Any]] = []
+        raw_listing: list[str] = []
+        start = 0
+        seen_starts: set[int] = set()
+        for _ in range(32):
+            if start in seen_starts:
+                break
+            seen_starts.add(start)
+            page = await run_cli("filter list" if start == 0 else f"filter list {start}")
+            raw_listing.append(page)
+            indexes: list[int] = []
+            for line in page.splitlines():
+                match = re.match(r"^\s*>?\s*(\d+)\s*:\s*(.*?)\s*$", line)
+                if match:
+                    idx = int(match.group(1))
+                    indexes.append(idx)
+                    rules.append({"index": idx, "summary": match.group(2), "detail": ""})
+            if "..." not in page:
+                break
+            if not indexes:
+                break
+            start = max(indexes) + 1
+
+        # The list is intentionally compact; `filter get` returns each rule's
+        # full regex/conditions and counters. Bound this to the firmware's 32 rules.
+        for rule in rules[:32]:
+            try:
+                rule["detail"] = await run_cli(f"filter get {rule['index']}")
+            except Exception as ex:  # Keep the rest of the listing usable.
+                rule["detail_error"] = str(ex)
+
+        connection.send_result(msg["id"], {
+            "target_prefix": target_prefix,
+            "status": status,
+            "stats": stats,
+            "rules": rules,
+            "raw_listing": raw_listing,
+            "read_only": True,
+            "retrieved_at": datetime.now().isoformat(),
+        })
+    except Exception as ex:
+        _ws_send_error_safe(connection, msg["id"], ex,
+                            handler=f"ws_get_repeater_filters({target_prefix!r})")
 
 
 @websocket_api.websocket_command(

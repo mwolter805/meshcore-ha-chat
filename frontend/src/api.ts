@@ -243,6 +243,120 @@ export async function executeLocal(
   }
 }
 
+
+
+export interface SpamFilterRule {
+  id: string;
+  enabled: boolean;
+  field: 'sender' | 'text' | 'channel';
+  pattern: string;
+  action: 'block' | 'allow';
+}
+
+export interface SpamFilterConfig {
+  enabled: boolean;
+  rules: SpamFilterRule[];
+  filtered_count: number;
+}
+
+export interface SpamFilterLogEntry {
+  timestamp: string;
+  sender: string;
+  message: string;
+  channel: string;
+  field: 'sender' | 'text' | 'channel';
+  pattern: string;
+  rule_id: string;
+  source?: 'regex' | 'learned';
+  score?: number | null;
+}
+
+export interface SpamFilterLog {
+  entries: SpamFilterLogEntry[];
+  max_entries: number;
+}
+
+export interface SpamLearningConfig {
+  enabled: boolean;
+  mode: 'observe' | 'block';
+  threshold: number;
+  spam_examples: number;
+  legitimate_examples: number;
+  total_examples: number;
+  analyzed_count: number;
+  blocked_count: number;
+  ready: boolean;
+  last_score: number | null;
+}
+
+export async function getSpamLearning(hass: HomeAssistant): Promise<SpamLearningConfig> {
+  return hass.callWS<SpamLearningConfig>({ type: 'meshcore_chat/get_spam_learning' });
+}
+export async function setSpamLearning(
+  hass: HomeAssistant, enabled: boolean, mode: 'observe' | 'block', threshold: number,
+): Promise<SpamLearningConfig> {
+  return hass.callWS<SpamLearningConfig>({
+    type: 'meshcore_chat/set_spam_learning', enabled, mode, threshold,
+  });
+}
+export async function trainSpamLearning(
+  hass: HomeAssistant, text: string, label: 'spam' | 'legitimate',
+): Promise<SpamLearningConfig> {
+  return hass.callWS<SpamLearningConfig>({ type: 'meshcore_chat/train_spam_learning', text, label });
+}
+
+export interface RepeaterFilterRule {
+  index: number;
+  summary: string;
+  detail: string;
+  detail_error?: string;
+}
+
+export interface RepeaterFilterSnapshot {
+  target_prefix: string;
+  status: string;
+  stats: string;
+  rules: RepeaterFilterRule[];
+  raw_listing: string[];
+  read_only: boolean;
+  retrieved_at: string;
+}
+
+export async function getSpamFilter(hass: HomeAssistant): Promise<SpamFilterConfig> {
+  return hass.callWS<SpamFilterConfig>({ type: 'meshcore_chat/get_spam_filter' });
+}
+
+export async function setSpamFilter(
+  hass: HomeAssistant,
+  enabled: boolean,
+  rules: SpamFilterRule[],
+): Promise<SpamFilterConfig> {
+  return hass.callWS<SpamFilterConfig>({
+    type: 'meshcore_chat/set_spam_filter', enabled, rules,
+  });
+}
+
+export async function getSpamFilterLog(hass: HomeAssistant): Promise<SpamFilterLog> {
+  return hass.callWS<SpamFilterLog>({ type: 'meshcore_chat/get_spam_filter_log' });
+}
+
+export async function clearSpamFilterLog(hass: HomeAssistant): Promise<SpamFilterLog> {
+  return hass.callWS<SpamFilterLog>({ type: 'meshcore_chat/clear_spam_filter_log' });
+}
+
+export async function getRepeaterFilters(
+  hass: HomeAssistant,
+  targetPrefix: string,
+  entryId?: string,
+): Promise<RepeaterFilterSnapshot> {
+  const msg: Record<string, unknown> = {
+    type: 'meshcore_chat/get_repeater_filters', target_prefix: targetPrefix,
+  };
+  if (entryId) msg.entry_id = entryId;
+  return hass.callWS<RepeaterFilterSnapshot>(msg);
+}
+
+
 /**
  * Execute a remote command on a target device
  */
