@@ -18,6 +18,7 @@ Works as a **companion** to the [core meshcore integration](https://github.com/m
 - Live device telemetry, neighbor tables, and remote command issue from the same UI
 - Network-wide node discovery view (typically hundreds of nodes)
 - Ordered regex spam filtering for incoming chat, plus a read-only viewer for J. Hubert repeater-filter rules and statistics
+- Added local machine learning intelligence for spam classification and filtering.
 
 ## Screenshots
 
