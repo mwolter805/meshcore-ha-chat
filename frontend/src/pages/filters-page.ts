@@ -3,8 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { HomeAssistant, PanelConfig, ManagedDevice } from '../types';
 import {
   getManagedDevices, getSpamFilter, setSpamFilter, getRepeaterFilters,
-  getSpamFilterLog, clearSpamFilterLog,
-  type SpamFilterRule, type RepeaterFilterSnapshot, type SpamFilterLogEntry,
+  getSpamFilterLog, clearSpamFilterLog, getSpamLearning, setSpamLearning, trainSpamLearning,
+  type SpamFilterRule, type RepeaterFilterSnapshot, type SpamFilterLogEntry, type SpamLearningConfig,
 } from '../api';
 import { panelStyles } from '../styles';
 
@@ -18,6 +18,10 @@ export class FiltersPage extends LitElement {
   @state() private _filteredCount = 0;
   @state() private _logEntries: SpamFilterLogEntry[] = [];
   @state() private _loadingLog = false;
+  @state() private _learning: SpamLearningConfig | null = null;
+  @state() private _learningText = '';
+  @state() private _learningLabel: 'spam' | 'legitimate' = 'spam';
+  @state() private _savingLearning = false;
   @state() private _repeaters: ManagedDevice[] = [];
   @state() private _target = '';
   @state() private _snapshot: RepeaterFilterSnapshot | null = null;
@@ -69,12 +73,13 @@ export class FiltersPage extends LitElement {
     this._loading = true;
     this._error = '';
     try {
-      const [filter, devices] = await Promise.all([
-        getSpamFilter(this.hass), getManagedDevices(this.hass, this.config?.entry_id),
+      const [filter, devices, learning] = await Promise.all([
+        getSpamFilter(this.hass), getManagedDevices(this.hass, this.config?.entry_id), getSpamLearning(this.hass),
       ]);
       this._enabled = filter.enabled;
       this._rules = filter.rules || [];
       this._filteredCount = filter.filtered_count || 0;
+      this._learning = learning;
       this._repeaters = devices.repeaters || [];
       await this._loadLog();
       if (!this._target && this._repeaters.length) this._target = this._repeaters[0].pubkey_prefix;
@@ -156,6 +161,27 @@ export class FiltersPage extends LitElement {
     }
   }
 
+  private async _saveLearning(): Promise<void> {
+    if (!this.hass || !this._learning) return;
+    this._savingLearning = true;
+    try {
+      this._learning = await setSpamLearning(
+        this.hass, this._learning.enabled, this._learning.mode, this._learning.threshold,
+      );
+      this._status = 'Learning settings saved.';
+    } catch (error) { this._error = this._errorText(error); }
+    finally { this._savingLearning = false; }
+  }
+
+  private async _train(text = this._learningText, label = this._learningLabel): Promise<void> {
+    if (!this.hass || !text.trim()) return;
+    try {
+      this._learning = await trainSpamLearning(this.hass, text.trim(), label);
+      this._learningText = '';
+      this._status = `Added ${label} training example.`;
+    } catch (error) { this._error = this._errorText(error); }
+  }
+
   private async _refreshRepeater(): Promise<void> {
     if (!this.hass || !this._target) return;
     this._loadingRepeater = true;
@@ -212,6 +238,26 @@ export class FiltersPage extends LitElement {
         </section>
 
         <section class="section">
+          <h2>Local intelligent spam learning</h2>
+          <p class="muted">This classifier runs entirely inside Home Assistant. Training examples and settings are stored locally; no message content is sent to a cloud service. It learns only from examples you explicitly label.</p>
+          ${this._learning ? html`
+            <div class="status">${this._learning.spam_examples} spam examples · ${this._learning.legitimate_examples} legitimate examples · ${this._learning.analyzed_count} messages analysed this session · ${this._learning.blocked_count} learned blocks</div>
+            <label class="toolbar"><input type="checkbox" .checked=${this._learning.enabled} @change=${(e: Event) => { this._learning = { ...this._learning!, enabled: (e.target as HTMLInputElement).checked }; }}> Enable learning engine</label>
+            <div class="form-row">
+              <label>Mode <select .value=${this._learning.mode} @change=${(e: Event) => { this._learning = { ...this._learning!, mode: (e.target as HTMLSelectElement).value as 'observe' | 'block' }; }}><option value="observe">Observe only (recommended initially)</option><option value="block" ?disabled=${!this._learning.ready}>Block high-confidence spam</option></select></label>
+              <label>Block threshold <select .value=${String(this._learning.threshold)} @change=${(e: Event) => { this._learning = { ...this._learning!, threshold: Number((e.target as HTMLSelectElement).value) }; }}><option value="0.90">90%</option><option value="0.95">95%</option><option value="0.98">98%</option><option value="0.99">99%</option></select></label>
+              <button @click=${this._saveLearning} ?disabled=${this._savingLearning}>${this._savingLearning ? 'Saving…' : 'Save learning settings'}</button>
+            </div>
+            <p class="status">${this._learning.ready ? 'The model has enough examples to begin evaluating messages.' : 'Add at least 5 spam and 5 legitimate examples before the model can classify messages. More examples will improve accuracy.'} ${this._learning.mode === 'block' && !this._learning.ready ? 'Blocking remains unavailable until training is sufficient.' : ''}</p>
+            <div class="form-row">
+              <select .value=${this._learningLabel} @change=${(e: Event) => this._learningLabel = (e.target as HTMLSelectElement).value as 'spam' | 'legitimate'}><option value="spam">This is spam</option><option value="legitimate">This is legitimate</option></select>
+              <input class="pattern" maxlength="2048" placeholder="Paste a message to teach the classifier…" .value=${this._learningText} @input=${(e: Event) => this._learningText = (e.target as HTMLInputElement).value} @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this._train(); }}>
+              <button class="secondary" @click=${() => this._train()} ?disabled=${!this._learningText.trim()}>Teach classifier</button>
+            </div>
+          ` : html`<p class="status">Loading learning engine…</p>`}
+        </section>
+
+        <section class="section">
           <h2>Blocked-message activity</h2>
           <p class="muted">Recent messages suppressed by the Home Assistant spam filter. The log is held in memory, clears when Home Assistant restarts, and keeps the latest 250 matches.</p>
           <div class="toolbar">
@@ -226,9 +272,10 @@ export class FiltersPage extends LitElement {
                 <strong>${entry.sender || 'Unknown sender'}</strong>
                 ${entry.channel ? html`<span>Channel: ${entry.channel}</span>` : nothing}
                 <span>Matched ${entry.field}: <code>${entry.pattern}</code></span>
-                <span>Rule: ${entry.rule_id}</span>
+                <span>${entry.source === 'learned' ? `Learned classifier · ${Math.round((entry.score || 0) * 100)}% confidence` : `Regex rule: ${entry.rule_id}`}</span>
               </div>
               <p class="log-message">${entry.message || '(empty message)'}</p>
+              <div class="toolbar"><button class="secondary" @click=${() => this._train(entry.message, 'spam')}>Teach as spam</button><button class="secondary" @click=${() => this._train(entry.message, 'legitimate')}>Teach as legitimate</button></div>
             </div>
           `)}
         </section>

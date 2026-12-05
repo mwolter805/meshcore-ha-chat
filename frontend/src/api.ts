@@ -267,11 +267,42 @@ export interface SpamFilterLogEntry {
   field: 'sender' | 'text' | 'channel';
   pattern: string;
   rule_id: string;
+  source?: 'regex' | 'learned';
+  score?: number | null;
 }
 
 export interface SpamFilterLog {
   entries: SpamFilterLogEntry[];
   max_entries: number;
+}
+
+export interface SpamLearningConfig {
+  enabled: boolean;
+  mode: 'observe' | 'block';
+  threshold: number;
+  spam_examples: number;
+  legitimate_examples: number;
+  total_examples: number;
+  analyzed_count: number;
+  blocked_count: number;
+  ready: boolean;
+  last_score: number | null;
+}
+
+export async function getSpamLearning(hass: HomeAssistant): Promise<SpamLearningConfig> {
+  return hass.callWS<SpamLearningConfig>({ type: 'meshcore_chat/get_spam_learning' });
+}
+export async function setSpamLearning(
+  hass: HomeAssistant, enabled: boolean, mode: 'observe' | 'block', threshold: number,
+): Promise<SpamLearningConfig> {
+  return hass.callWS<SpamLearningConfig>({
+    type: 'meshcore_chat/set_spam_learning', enabled, mode, threshold,
+  });
+}
+export async function trainSpamLearning(
+  hass: HomeAssistant, text: string, label: 'spam' | 'legitimate',
+): Promise<SpamLearningConfig> {
+  return hass.callWS<SpamLearningConfig>({ type: 'meshcore_chat/train_spam_learning', text, label });
 }
 
 export interface RepeaterFilterRule {
