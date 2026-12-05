@@ -451,6 +451,10 @@ def async_register_ws_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_spam_filter)
     websocket_api.async_register_command(hass, ws_get_spam_filter_log)
     websocket_api.async_register_command(hass, ws_clear_spam_filter_log)
+    websocket_api.async_register_command(hass, ws_get_spam_learning)
+    websocket_api.async_register_command(hass, ws_set_spam_learning)
+    websocket_api.async_register_command(hass, ws_train_spam_learning)
+    websocket_api.async_register_command(hass, ws_remove_spam_training_example)
     websocket_api.async_register_command(hass, ws_get_repeater_filters)
 
     # Message store commands
@@ -3251,6 +3255,91 @@ async def ws_clear_spam_filter_log(hass, connection, msg):
         return
     runtime.spam_filter.clear_activity_log()
     connection.send_result(msg["id"], runtime.spam_filter.activity_as_dict())
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/get_spam_learning",
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_get_spam_learning(hass, connection, msg):
+    """Return local classifier settings, statistics and training examples."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    connection.send_result(msg["id"], runtime.spam_filter.learner.as_dict())
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/set_spam_learning",
+    vol.Required("enabled"): bool,
+    vol.Required("mode"): str,
+    vol.Required("threshold"): vol.Coerce(float),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_set_spam_learning(hass, connection, msg):
+    """Persist local learning engine settings."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    try:
+        await runtime.spam_filter.learner.async_configure(
+            msg["enabled"], msg["mode"], msg["threshold"]
+        )
+        connection.send_result(msg["id"], runtime.spam_filter.learner.as_dict())
+    except (TypeError, ValueError) as ex:
+        connection.send_error(msg["id"], "invalid", str(ex))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/train_spam_learning",
+    vol.Required("text"): str,
+    vol.Required("label"): str,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_train_spam_learning(hass, connection, msg):
+    """Add an explicitly labelled example to the on-device classifier."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    try:
+        result = await runtime.spam_filter.learner.async_train(msg["text"], msg["label"])
+        connection.send_result(msg["id"], result)
+    except (TypeError, ValueError) as ex:
+        connection.send_error(msg["id"], "invalid", str(ex))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "meshcore_chat/remove_spam_training_example",
+    vol.Required("label"): str,
+    vol.Required("index"): int,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_remove_spam_training_example(hass, connection, msg):
+    """Remove a labelled example from the local classifier."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    runtime = next((e.runtime_data for e in entries
+                    if isinstance(e.runtime_data, MeshCoreChatRuntimeData)), None)
+    if runtime is None or runtime.spam_filter is None:
+        connection.send_error(msg["id"], "not_found", "Spam filter is not initialized")
+        return
+    try:
+        result = await runtime.spam_filter.learner.async_remove_example(msg["label"], msg["index"])
+        connection.send_result(msg["id"], result)
+    except (TypeError, ValueError) as ex:
+        connection.send_error(msg["id"], "invalid", str(ex))
 
 
 @websocket_api.websocket_command({
