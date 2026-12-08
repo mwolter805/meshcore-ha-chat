@@ -13,6 +13,11 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 - **Buttons on the Nodes page ran off a narrow screen (#71).** They now wrap onto a second row. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this fix.
 - **A conversation shows "1 new" for a message you already read.** When a message arrived while you were reading at the bottom of a conversation, it was not marked as read. After you switched to another conversation, the first one showed an unread badge for that message. Messages that arrive while you are at the bottom are now marked as read.
 
+### Maintenance
+
+- Three tools used only to build and test the panel had security advisories and were updated. The panel file that ships is byte for byte the same as before.
+- For developers: the `npm run lint` command is removed. It called a tool that was never installed, so it never worked. The build already runs TypeScript's strict checks.
+
 ## [0.3.2] - 2026-11-13
 
 This release makes MeshCore Chat work properly with meshcore-ha 3.x. It has fixes only, no new features.
