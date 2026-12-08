@@ -4,8 +4,13 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Room posts show who wrote them (#69).** In a room server conversation, each post now shows its author's name instead of the room's name. If the author is not one of your contacts, it shows "Unknown" and the first characters of their key. This needs meshcore-ha v3.0.6 or newer. With older versions, rooms look as before. This was checked with simulated room posts only, not with a real room server. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
+
 ### Fixed
 
+- **Buttons on the Nodes page ran off a narrow screen (#71).** They now wrap onto a second row. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this fix.
 - **A conversation shows "1 new" for a message you already read.** When a message arrived while you were reading at the bottom of a conversation, it was not marked as read. After you switched to another conversation, the first one showed an unread badge for that message. Messages that arrive while you are at the bottom are now marked as read.
 
 ## [0.3.2] - 2026-11-13
