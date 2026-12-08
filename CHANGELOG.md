@@ -17,6 +17,7 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 
 - Three tools used only to build and test the panel had security advisories and were updated. The panel file that ships is byte for byte the same as before.
 - For developers: the `npm run lint` command is removed. It called a tool that was never installed, so it never worked. The build already runs TypeScript's strict checks.
+- The automated checks on GitHub now also run the Python tests on every pull request.
 
 ## [0.3.2] - 2026-11-13
 

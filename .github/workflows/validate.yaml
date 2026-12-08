@@ -9,7 +9,7 @@ on:
     - cron: "0 0 * * *"
   workflow_dispatch:
 
-# Hassfest and HACS only need to read repository contents.
+# Every job here only needs to read repository contents.
 permissions:
   contents: read
 
@@ -76,3 +76,28 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+  backend:
+    # Runs the Python tests. Hassfest, HACS, CodeQL and the frontend job
+    # do not run the integration's Python code, so without this job a
+    # change that breaks the backend can merge green.
+    name: Backend tests
+    runs-on: ubuntu-latest
+    if: github.repository == 'mwolter805/meshcore-ha-chat'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        # Same Python minor version as requirements_test.txt names.
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+
+      - name: Install test dependencies
+        run: python -m pip install -r requirements_test.txt
+
+      - name: Run tests
+        run: python -m pytest tests/
