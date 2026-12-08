@@ -23,7 +23,7 @@
     "rollup": "^4.63.1",
     "tslib": "^2.6.0",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "browserslist": [
     "chrome >= 64",
