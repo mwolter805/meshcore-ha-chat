@@ -13,8 +13,8 @@ import { classifyEntity, type EntityInfo } from '../src/utils/classify-entity';
 import type { CompanionDeviceDescriptor } from '../src/components/node-summary';
 import type { HomeAssistant } from '../src/types';
 
-const NODE = 'meshcore_1ed4c1_';
-const SUFFIX = '_mattdub';
+const NODE = 'meshcore_a1b2c3_';
+const SUFFIX = '_testnode';
 
 interface RawSpec {
   key: string;
@@ -105,8 +105,8 @@ function classify(specs: RawSpec[]): EntityInfo[] {
 function companionDevice(): CompanionDeviceDescriptor {
   return {
     type: 'companion',
-    name: 'MattDub',
-    pubkey_prefix: '1ed4c1',
+    name: 'TestNode',
+    pubkey_prefix: 'a1b2c3',
     connected: true,
     entry_id: 'test-entry',
   };

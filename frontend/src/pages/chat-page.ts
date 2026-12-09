@@ -1206,7 +1206,7 @@ export class ChatPage extends LitElement {
   /**
    * Determine whether selectedId refers to a contact or a channel.
    * Channel IDs are small integers ("0", "1", …); contact IDs are hex pubkey
-   * prefixes ("FE3AF5…").  Using the ID format is authoritative and does not
+   * prefixes ("A1B2C3…").  Using the ID format is authoritative and does not
    * depend on the conversation being present in the (filtered) conversations
    * array — fixing the bug where an out-of-sync array caused DMs to be
    * routed as channel messages.

@@ -102,21 +102,21 @@ def test_backfill_uses_path_hash_size_when_present() -> None:
     """rx_log path with explicit path_hash_size splits at that width."""
     msg = {
         "id": "m1a",
-        "rx_log_data": [{"path": "b00b0e57867d", "path_len": 3, "path_hash_size": 2}],
+        "rx_log_data": [{"path": "aa11bb22cc33", "path_len": 3, "path_hash_size": 2}],
     }
     assert _backfill_messages([msg]) is True
-    assert msg["rx_log_data"][0]["path_nodes"] == ["b00b", "0e57", "867d"]
+    assert msg["rx_log_data"][0]["path_nodes"] == ["aa11", "bb22", "cc33"]
 
 
 def test_backfill_derives_two_byte_width_without_path_hash_size() -> None:
     """Without path_hash_size, width is derived from len(path)/path_len."""
     msg = {
         "id": "m1b",
-        "rx_log_data": [{"path": "b00b0e57867d", "path_len": 3}],
+        "rx_log_data": [{"path": "aa11bb22cc33", "path_len": 3}],
     }
     assert _backfill_messages([msg]) is True
     rx = msg["rx_log_data"][0]
-    assert rx["path_nodes"] == ["b00b", "0e57", "867d"]
+    assert rx["path_nodes"] == ["aa11", "bb22", "cc33"]
     assert rx["hop_count"] == 3
 
 

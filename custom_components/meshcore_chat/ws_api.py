@@ -1346,8 +1346,8 @@ async def ws_set_device_config(hass, connection, msg):
                             # appears in entity_ids. An earlier bug
                             # used `_{old_name}` /
                             # `_{new_name}` which rendered as
-                            # `_MattDub` / `_Test Rename` instead of
-                            # the real `_mattdub` / `_test_rename`.
+                            # `_My Node` / `_Test Rename` instead of
+                            # the real `_my_node` / `_test_rename`.
                             "old_suffix": old_suffix,
                             "new_suffix": new_suffix,
                             "count": str(len(migrated_pairs)),

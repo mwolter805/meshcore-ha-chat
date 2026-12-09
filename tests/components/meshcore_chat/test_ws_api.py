@@ -918,16 +918,16 @@ def test_migrate_entity_ids_name_suffix_rewrites_matching(
     other_entry.add_to_hass(hass)
 
     registry = er.async_get(hass)
-    # Three meshcore-owned entities, two ending in _mattdub:
+    # Three meshcore-owned entities, two ending in _oldnode:
     e1 = registry.async_get_or_create(
-        "sensor", "meshcore", "uid_battery_voltage_1ed4c1",
+        "sensor", "meshcore", "uid_battery_voltage_a1b2c3",
         config_entry=mc_entry,
-        suggested_object_id="meshcore_1ed4c1_battery_voltage_mattdub",
+        suggested_object_id="meshcore_a1b2c3_battery_voltage_oldnode",
     )
     e2 = registry.async_get_or_create(
-        "sensor", "meshcore", "uid_node_count_1ed4c1",
+        "sensor", "meshcore", "uid_node_count_a1b2c3",
         config_entry=mc_entry,
-        suggested_object_id="meshcore_1ed4c1_node_count_mattdub",
+        suggested_object_id="meshcore_a1b2c3_node_count_oldnode",
     )
     e3 = registry.async_get_or_create(
         "sensor", "meshcore", "uid_unrelated_no_suffix",
@@ -936,36 +936,36 @@ def test_migrate_entity_ids_name_suffix_rewrites_matching(
     )
     # One entity owned by a different config entry — must NOT be migrated.
     e4 = registry.async_get_or_create(
-        "sensor", "other_integration", "uid_other_mattdub",
+        "sensor", "other_integration", "uid_other_oldnode",
         config_entry=other_entry,
-        suggested_object_id="other_mattdub",
+        suggested_object_id="other_oldnode",
     )
 
     pairs = ws_api._migrate_entity_ids_name_suffix(
-        hass, "meshcore_entry", "mattdub", "newdub"
+        hass, "meshcore_entry", "oldnode", "newnode"
     )
     assert len(pairs) == 2
     # Each pair is (old_id, new_id) — caller uses these for the
     # repair-issue entity_list placeholder.
     pair_dict = dict(pairs)
     assert (
-        pair_dict["sensor.meshcore_1ed4c1_battery_voltage_mattdub"]
-        == "sensor.meshcore_1ed4c1_battery_voltage_newdub"
+        pair_dict["sensor.meshcore_a1b2c3_battery_voltage_oldnode"]
+        == "sensor.meshcore_a1b2c3_battery_voltage_newnode"
     )
     assert (
-        pair_dict["sensor.meshcore_1ed4c1_node_count_mattdub"]
-        == "sensor.meshcore_1ed4c1_node_count_newdub"
+        pair_dict["sensor.meshcore_a1b2c3_node_count_oldnode"]
+        == "sensor.meshcore_a1b2c3_node_count_newnode"
     )
 
-    # e1 + e2 rewritten; e3 untouched (no _mattdub suffix); e4 untouched
+    # e1 + e2 rewritten; e3 untouched (no _oldnode suffix); e4 untouched
     # (different config entry).
     assert registry.async_get(e1.entity_id) is None
     assert registry.async_get(
-        "sensor.meshcore_1ed4c1_battery_voltage_newdub"
+        "sensor.meshcore_a1b2c3_battery_voltage_newnode"
     ) is not None
     assert registry.async_get(e2.entity_id) is None
     assert registry.async_get(
-        "sensor.meshcore_1ed4c1_node_count_newdub"
+        "sensor.meshcore_a1b2c3_node_count_newnode"
     ) is not None
     assert registry.async_get(e3.entity_id) is not None
     assert registry.async_get(e4.entity_id) is not None
