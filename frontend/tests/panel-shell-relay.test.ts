@@ -134,6 +134,8 @@ describe('panel shell event subscriptions', () => {
     // Removing the panel releases every handle the fallback was given.
     const fallbackUnsubs = m.eventUnsubs.slice(0, EVENTS.length);
     expect(fallbackUnsubs).toHaveLength(EVENTS.length);
+    // Nothing is released while the panel is still on the page.
+    for (const unsubscribe of fallbackUnsubs) expect(unsubscribe).not.toHaveBeenCalled();
     panel.remove();
     for (const unsubscribe of fallbackUnsubs) expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
