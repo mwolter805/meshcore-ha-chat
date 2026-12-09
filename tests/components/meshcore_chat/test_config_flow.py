@@ -1,6 +1,6 @@
 """Unit tests for ``custom_components.meshcore_chat.config_flow``.
 
-Phase 4A of the HA Quality + Best Practices Remediation. Covers the
+Covers the
 four behavioral guarantees of the config_flow module:
 
 1. ``meshcore_not_installed`` abort when the upstream meshcore

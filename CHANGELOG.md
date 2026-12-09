@@ -6,7 +6,7 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 
 ### Added
 
-- **A notice when newer firmware is available.** If meshcore-ha reports that your radio or a tracked repeater can be updated, Chat now shows an orange notice on that device. It shows the new version, the version you have, and a link to the release notes. For your radio it is on the Settings tab. For a repeater it is on the Devices tab. The Settings and Devices tab names also get a small orange dot while a notice is showing. The notice goes away when the update is installed or skipped. Chat only tells you about updates; it never installs them. This needs meshcore-ha v3.0.5 or newer. With older versions you see nothing new.
+- **A notice when newer firmware is available.** If meshcore-ha reports that your radio or a tracked repeater can be updated, Chat now shows an orange notice on that device. It shows the new version, the version you have, and a link to the release notes. For your radio it is on the Settings tab. For a repeater it is on the Devices tab. The Settings and Devices tab names also get a small orange dot while a notice is showing. The notice goes away when the update is installed or skipped. Chat only tells you about updates; it never installs them. This needs meshcore-ha v3.0.5 or newer. With older versions you see nothing new. This was checked on a real radio and repeater with a real newer firmware release. That the notice goes away after an install or skip was checked with tests only.
 - **Room posts show who wrote them (#69).** In a room server conversation, each post now shows its author's name instead of the room's name. If the author is not one of your contacts, it shows "Unknown" and the first characters of their key. This needs meshcore-ha v3.0.6 or newer. With older versions, rooms look as before. This was checked with simulated room posts only, not with a real room server. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 - **Search shows who wrote a room post.** In a room server conversation, search results show the writer instead of the room's name, and searching for a writer's name finds their posts. Like the room names above, this was checked with simulated room posts only, not with a real room server.
 - **A message that could not be sent now says why.** When meshcore-ha refuses a send because there has been too much recent traffic, the failed message shows "Not sent: too much recent traffic. Try again in about N seconds." A message that is too long says how many bytes it has and how many are allowed. Any other reason meshcore-ha gives is shown the same way. Your text still goes back into the box. Home Assistant's own pop-up for this is turned off, so you see one notice instead of two. The wording is English only.
@@ -167,12 +167,12 @@ These are the same as meshcore-ha v3.0.5 itself requires.
 
 ### Refactored
 
-- **UnreadController architecture (Phases 2-4).** The frontend's unread
+- **UnreadController architecture.** The frontend's unread
   state is now consolidated in a single panel-owned `UnreadController`.
-  Phase 2 introduces the controller and migrates the badge data
-  subscription. Phase 3 moves the per-conversation read-progress state
+  It introduces the controller and migrates the badge data
+  subscription, moves the per-conversation read-progress state
   machine into the controller (anchor, grace window, post-switch timer,
-  dedup guard). Phase 4 centralizes the "↓ N new" pill label and the
+  dedup guard), and centralizes the "↓ N new" pill label and the
   `cursorAtTail` query.
 
 ### CI
@@ -194,9 +194,9 @@ First tagged release. Active development continues; treat this as an early previ
 
 A pre-public-release audit landed for this version:
 
-- **Admin gate on 15 destructive WebSocket handlers** (b45cfc8). Non-admin HA users can no longer wipe channel keys, regenerate the companion identity, reconfigure the radio, or issue commands to managed repeaters. See [INSTRUCTIONS.md → Permissions](./INSTRUCTIONS.md#permissions) for the full list.
-- **XSS hardening** (58454b8). Mention rendering escapes HTML instead of using `unsafeHTML`; regression test covers the previous attack vector.
-- **Identity-dialog hardening** (21e5454). Hex validation on key fields; IMPORT flow requires typed confirmation.
+- **Admin gate on 15 destructive WebSocket handlers.** Non-admin HA users can no longer wipe channel keys, regenerate the companion identity, reconfigure the radio, or issue commands to managed repeaters. See [INSTRUCTIONS.md → Permissions](./INSTRUCTIONS.md#permissions) for the full list.
+- **XSS hardening.** Mention rendering escapes HTML instead of using `unsafeHTML`; regression test covers the previous attack vector.
+- **Identity-dialog hardening.** Hex validation on key fields; IMPORT flow requires typed confirmation.
 
 ### What's in 0.2.0
 

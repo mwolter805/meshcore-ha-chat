@@ -1,6 +1,6 @@
 """Unit tests for ``custom_components.meshcore_chat.ws_api``.
 
-Phase 4C of the HA Quality + Best Practices Remediation. Covers
+Covers
 happy-path and error-path branches across the 29 WebSocket handlers,
 with extra emphasis on destructive handlers (set/remove/clear/execute)
 where a regression has the highest cost. Pragmatic target is 60–70%
@@ -342,7 +342,7 @@ def test_get_store_returns_none_for_foreign_entry(
 ) -> None:
     """An entry from another integration (no runtime_data) → None, no crash.
 
-    Regression: Phase 1's ``ws_mark_read`` exposed an AttributeError on
+    Regression: the first ``ws_mark_read`` exposed an AttributeError on
     the dev host because the panel frontend forwards
     ``this.config?.entry_id`` (typically the parent ``meshcore``
     integration's id, NOT the chat companion's). HA's ``ConfigEntry``
@@ -817,7 +817,7 @@ async def test_modern_identity_uses_coordinated_route(hass, coordinator, handler
 
 # ─── ws_set_device_config (DESTRUCTIVE) ─────────────────────────────────
 #
-# Phase 2 (post-deploy 2026-05-03 forensics §F06 + §2b) extended the
+# A fix after a 2026-05-03 deploy extended the
 # `name` branch with an entity_id migration: on rename, rewrite all
 # entity_ids ending in `_<sanitized-old-name>` to end in
 # `_<sanitized-new-name>`, write the new name back to the upstream
@@ -825,14 +825,14 @@ async def test_modern_identity_uses_coordinated_route(hass, coordinator, handler
 # and reload the entry. Tests below cover:
 #
 #  - rename happy path drives the full migration → entry-update → repair
-#    issue → reload sequence, then early-returns (T2.2);
+#    issue → reload sequence, then early-returns;
 #  - rename to the same name skips the migration but still calls
 #    `set_name` and falls through to the post-loop self_info refresh;
 #  - firmware `EventType.ERROR` on `set_name` raises `RenameError` and
-#    surfaces as `send_error("rename_rejected", ...)` (alignment with
-#    Phase 1.1);
+#    surfaces as `send_error("rename_rejected", ...)` (aligned with
+#    `import_rejected`);
 #  - the migration helper `_migrate_entity_ids_name_suffix` itself is
-#    tested directly (T2.1).
+#    tested directly.
 
 
 def _make_meshcore_entry(hass: HomeAssistant) -> MockConfigEntry:
@@ -874,7 +874,7 @@ def _patch_rename_path(hass, monkeypatch, *, reload_side_effect=None):
     return reload_mock, update_entry_mock, create_issue_mock
 
 
-# ─── T2.1 — _migrate_entity_ids_name_suffix helper ──────────────────────
+# ─── _migrate_entity_ids_name_suffix helper ─────────────────────────────
 
 
 def test_migrate_entity_ids_name_suffix_identical_returns_empty(
@@ -918,16 +918,16 @@ def test_migrate_entity_ids_name_suffix_rewrites_matching(
     other_entry.add_to_hass(hass)
 
     registry = er.async_get(hass)
-    # Three meshcore-owned entities, two ending in _mattdub:
+    # Three meshcore-owned entities, two ending in _oldnode:
     e1 = registry.async_get_or_create(
-        "sensor", "meshcore", "uid_battery_voltage_1ed4c1",
+        "sensor", "meshcore", "uid_battery_voltage_a1b2c3",
         config_entry=mc_entry,
-        suggested_object_id="meshcore_1ed4c1_battery_voltage_mattdub",
+        suggested_object_id="meshcore_a1b2c3_battery_voltage_oldnode",
     )
     e2 = registry.async_get_or_create(
-        "sensor", "meshcore", "uid_node_count_1ed4c1",
+        "sensor", "meshcore", "uid_node_count_a1b2c3",
         config_entry=mc_entry,
-        suggested_object_id="meshcore_1ed4c1_node_count_mattdub",
+        suggested_object_id="meshcore_a1b2c3_node_count_oldnode",
     )
     e3 = registry.async_get_or_create(
         "sensor", "meshcore", "uid_unrelated_no_suffix",
@@ -936,36 +936,36 @@ def test_migrate_entity_ids_name_suffix_rewrites_matching(
     )
     # One entity owned by a different config entry — must NOT be migrated.
     e4 = registry.async_get_or_create(
-        "sensor", "other_integration", "uid_other_mattdub",
+        "sensor", "other_integration", "uid_other_oldnode",
         config_entry=other_entry,
-        suggested_object_id="other_mattdub",
+        suggested_object_id="other_oldnode",
     )
 
     pairs = ws_api._migrate_entity_ids_name_suffix(
-        hass, "meshcore_entry", "mattdub", "newdub"
+        hass, "meshcore_entry", "oldnode", "newnode"
     )
     assert len(pairs) == 2
     # Each pair is (old_id, new_id) — caller uses these for the
     # repair-issue entity_list placeholder.
     pair_dict = dict(pairs)
     assert (
-        pair_dict["sensor.meshcore_1ed4c1_battery_voltage_mattdub"]
-        == "sensor.meshcore_1ed4c1_battery_voltage_newdub"
+        pair_dict["sensor.meshcore_a1b2c3_battery_voltage_oldnode"]
+        == "sensor.meshcore_a1b2c3_battery_voltage_newnode"
     )
     assert (
-        pair_dict["sensor.meshcore_1ed4c1_node_count_mattdub"]
-        == "sensor.meshcore_1ed4c1_node_count_newdub"
+        pair_dict["sensor.meshcore_a1b2c3_node_count_oldnode"]
+        == "sensor.meshcore_a1b2c3_node_count_newnode"
     )
 
-    # e1 + e2 rewritten; e3 untouched (no _mattdub suffix); e4 untouched
+    # e1 + e2 rewritten; e3 untouched (no _oldnode suffix); e4 untouched
     # (different config entry).
     assert registry.async_get(e1.entity_id) is None
     assert registry.async_get(
-        "sensor.meshcore_1ed4c1_battery_voltage_newdub"
+        "sensor.meshcore_a1b2c3_battery_voltage_newnode"
     ) is not None
     assert registry.async_get(e2.entity_id) is None
     assert registry.async_get(
-        "sensor.meshcore_1ed4c1_node_count_newdub"
+        "sensor.meshcore_a1b2c3_node_count_newnode"
     ) is not None
     assert registry.async_get(e3.entity_id) is not None
     assert registry.async_get(e4.entity_id) is not None
@@ -992,7 +992,7 @@ def test_migrate_entity_ids_name_suffix_no_matches_returns_empty(
     assert registry.async_get(e1.entity_id) is not None
 
 
-# ─── T2.2 — ws_set_device_config name branch (Phase 2 happy path) ────────
+# ─── ws_set_device_config name branch (happy path) ───────────────────────
 
 
 async def test_ws_set_device_config_writes_name(
@@ -1015,7 +1015,7 @@ async def test_ws_set_device_config_writes_name(
         suggested_object_id="meshcore_battery_mydevice",
     )
 
-    # set_name returns OK Event (Phase 2 inspects .type).
+    # set_name returns OK Event (the handler inspects .type).
     coordinator.api.mesh_core.commands.set_name = AsyncMock(
         return_value=_FakeEvent(_FakeEventType.OK, {})
     )
@@ -1038,10 +1038,10 @@ async def test_ws_set_device_config_writes_name(
     assert update_kwargs["data"]["name"] == "newdev"
     create_issue_mock.assert_called_once()
     # Issue ID is the third positional arg
-    # (hass, DOMAIN, issue_id, **kwargs). Phase 2 v3 made the ID
+    # (hass, DOMAIN, issue_id, **kwargs). The ID is
     # unique-per-rename via a unix timestamp suffix so each rename
-    # surfaces a fresh, un-dismissed issue. Earlier designs (Phase 2
-    # v1/v2) used `name_changed_{entry_id}` and were idempotent on
+    # surfaces a fresh, un-dismissed issue. Earlier designs
+    # used `name_changed_{entry_id}` and were idempotent on
     # overwrites — but HA preserves the dismissed_version flag, which
     # silently hid every post-dismissal rename's signal.
     issue_args = create_issue_mock.call_args.args
@@ -1057,7 +1057,7 @@ async def test_ws_set_device_config_writes_name(
     assert placeholders["old_name"] == "MyDevice"
     assert placeholders["new_name"] == "newdev"
     # Sanitized suffixes — what actually appears in entity_ids. The
-    # earlier (Phase 2 v1) `_{old_name}` / `_{new_name}` literal
+    # earlier `_{old_name}` / `_{new_name}` literal
     # substitutions rendered as `_MyDevice` / `_newdev` instead of the
     # actual `_mydevice` / `_newdev`. Now we pass the canonical
     # sanitized form explicitly.
@@ -1072,7 +1072,7 @@ async def test_ws_set_device_config_writes_name(
         " `sensor.meshcore_battery_newdev`"
     )
     reload_mock.assert_awaited_once_with("meshcore_entry")
-    # Phase 2 v4: send_result now carries a `rename` block so the
+    # send_result now carries a `rename` block so the
     # frontend can render the persistent post-rename dialog (toast was
     # too easy to miss for an op that rewrites N entity_ids and
     # triggers an integration reload).
@@ -1171,8 +1171,8 @@ async def test_ws_set_device_config_rename_firmware_error_surfaces_rejection(
 ) -> None:
     """`set_name` returns ERROR Event → RenameError → `rename_rejected`.
 
-    Mirrors Phase 1.1's `import_rejected` surface for `set_name` so the
-    F10 silent-success-on-firmware-error class cannot recur on the
+    Mirrors the `import_rejected` surface for `set_name` so the
+    silent-success-on-firmware-error class cannot recur on the
     rename path.
     """
     _make_meshcore_entry(hass)
@@ -1363,7 +1363,7 @@ async def test_ws_execute_remote_password_branch_uses_send_login_sync(
 ) -> None:
     """Password-bearing repeater → send_login_sync is awaited, send_login is not, command is sent.
 
-    Documents the Phase 1 deprecation fix (send_login → send_login_sync).
+    Documents the deprecation fix (send_login → send_login_sync).
     The send_login_sync mock returns None — the legacy "proceed regardless"
     behavior must be preserved on that path.
     """
@@ -1401,7 +1401,7 @@ async def test_ws_execute_remote_send_login_sync_raise_aborts_command(
 ) -> None:
     """send_login_sync raises (e.g. suggested_timeout KeyError) → command is NOT sent.
 
-    Documents the one Phase 1 case that does not preserve old fire-and-forget
+    Documents the one case of that fix that does not preserve old fire-and-forget
     behavior: the handler's try/except turns the raise into a surfaced error
     via _ws_send_error_safe, and the command is skipped.
     """
@@ -1435,7 +1435,7 @@ async def test_ws_execute_remote_login_unconfirmed_annotates_response(
 ) -> None:
     """send_login_sync returns None with a password → response is annotated.
 
-    Phase 2 (Option A): on simple_repeater firmware a wrong password is
+    On simple_repeater firmware a wrong password is
     indistinguishable from a transient timeout (both surface as a None
     return), so the handler proceeds with the command and prefixes the
     response text with "Login not confirmed — " so the user can tell
@@ -1473,7 +1473,7 @@ async def test_ws_execute_remote_login_confirmed_no_annotation(
 ) -> None:
     """send_login_sync returns a truthy event → response is NOT annotated.
 
-    Phase 2 (Option A): on a healthy login, the advisory prefix must NOT
+    On a healthy login, the advisory prefix must NOT
     appear — only the bare command response text is returned.
     """
     coordinator._tracked_repeaters = [
@@ -1838,7 +1838,7 @@ async def test_ws_remove_neighbor_login_unconfirmed_annotates_response(
 ) -> None:
     """send_login_sync returns None with a password → response is annotated.
 
-    Phase 2 (Option A): parity with ws_execute_remote — proceed with the
+    Parity with ws_execute_remote — proceed with the
     neighbor.remove and prefix the response text with the
     "Login not confirmed — " advisory.
     """
@@ -1931,7 +1931,7 @@ async def test_ws_cleanup_stale_neighbors_error_no_coordinator(
 async def test_ws_get_unread_counts_returns_empty_when_no_tracker(
     hass: HomeAssistant,
 ) -> None:
-    """No tracker → payload still carries both keys (Phase 1: stable shape)."""
+    """No tracker → payload still carries both keys (stable shape)."""
     conn = _Connection()
     await _call_ws(ws_api.ws_get_unread_counts, hass, conn, {"id": 1})
     assert conn.results[0][1] == {"unread": {}, "last_read": {}}
@@ -1942,8 +1942,8 @@ async def test_ws_get_unread_counts_happy(
 ) -> None:
     """Derived counts + last_read flow through the payload.
 
-    Phase 1 of `Cursor-Derived Unread Count and Mark-Read Gate Fix`
-    (2026-05-08): the ``unread`` map is computed by walking the
+    Since the cursor-derived unread count
+    (2026-05-08), the ``unread`` map is computed by walking the
     store's index and asking ``count_unread_after`` for each entity
     that has a stored conversation. Entries with count > 0 are
     emitted; count == 0 is omitted.
@@ -2083,8 +2083,7 @@ async def test_mark_read_snapshots_cursor(
     With a tracker AND a store both registered, mark-read advances
     the persistent cursor to the newest message in the conversation
     (returned by ``get_messages(limit=1)``) — passed in a single
-    ``mark_read(entity_id, message_id)`` call (Phase 1 of `Cursor-
-    Derived Unread Count and Mark-Read Gate Fix`).
+    ``mark_read(entity_id, message_id)`` call.
     """
     tracker = MagicMock()
     tracker.mark_read = AsyncMock()
@@ -2227,23 +2226,23 @@ async def test_mark_read_with_no_messages_no_op(
 # ─── Identity handlers (DESTRUCTIVE) ────────────────────────────────────
 
 
-# Phase 1.1 (post-deploy 2026-05-03 forensics F09-F11) replaced the
-# Phase 1 service-delegation path with direct SDK calls + streaming
+# A fix after a 2026-05-03 deploy replaced the original
+# service-delegation path with direct SDK calls + streaming
 # event_messages. Tests below assert:
 #
 #  - the new ``_seed_to_meshcore_priv`` helper produces firmware-native
-#    expanded clamped secret bytes (T1.10);
+#    expanded clamped secret bytes;
 #  - the streaming flow happy path emits the expected step sequence and
-#    self_info refresh between import and reboot (T1.11, R10);
+#    self_info refresh between import and reboot;
 #  - firmware ``EventType.ERROR`` raises ``IdentityImportError`` and
 #    surfaces via ``send_error("import_rejected", ...)`` without
-#    proceeding to reboot/reload (T1.12, F10);
+#    proceeding to reboot/reload;
 #  - the post-reload pubkey-verify guard surfaces a stale-pubkey reload
 #    as ``send_error("import_rejected", ...)`` rather than a false
-#    success (R8 false-positive guard).
+#    success.
 #
 # The validation surfaces (length / hex / whitespace / no-coordinator)
-# from Phase 1 are preserved; only the underlying execute_command
+# from the original path are preserved; only the underlying execute_command
 # delegation has been swapped for direct SDK invocation.
 
 
@@ -2301,7 +2300,7 @@ def _identity_streaming_mocks(
     - ``coord.api.mesh_core.commands.import_private_key`` returning the
       caller-supplied ``import_event`` (defaults to OK, no payload).
     - ``coord.api.mesh_core.commands.send_appstart`` and
-      ``coord.api._cache_self_info_event`` as observable mocks (R10).
+      ``coord.api._cache_self_info_event`` as observable mocks.
     - ``coord.api.mesh_core.commands.reboot`` as an awaitable mock.
     - A class-level patch of ``ConfigEntries.async_reload`` whose
       side-effect updates ``coord.pubkey`` to ``new_pubkey`` when
@@ -2339,7 +2338,7 @@ def _identity_streaming_mocks(
     return reload_mock
 
 
-# ─── T1.10 — _seed_to_meshcore_priv key-format helper ───────────────────
+# ─── _seed_to_meshcore_priv key-format helper ───────────────────────────
 
 
 def test_seed_to_meshcore_priv_clamping_pattern() -> None:
@@ -2376,7 +2375,7 @@ def test_seed_to_meshcore_priv_differs_for_different_seeds() -> None:
     assert a != b
 
 
-# ─── T1.11 — streaming flow happy path (Regenerate) ─────────────────────
+# ─── streaming flow happy path (Regenerate) ─────────────────────────────
 
 
 async def test_ws_regenerate_identity_streaming_happy(
@@ -2387,13 +2386,13 @@ async def test_ws_regenerate_identity_streaming_happy(
 ) -> None:
     """Streaming flow emits the expected step sequence and terminates with success.
 
-    Asserts (T1.11 / R10):
+    Asserts:
 
     - ``send_message`` event_message stream order is generating →
       importing → rebooting → reconnecting → reloading → verifying →
       done.
     - ``send_appstart`` and ``_cache_self_info_event`` fire between
-      import and reboot (R10 — the inline self_info refresh required
+      import and reboot (the inline self_info refresh required
       by abandoning the service-delegation path).
     - ``send_result`` carries ``success: True`` (the typed payload
       itself rides on the ``done`` event_message).
@@ -2429,7 +2428,7 @@ async def test_ws_regenerate_identity_streaming_happy(
     seed_arg = import_call.await_args.args[0]
     assert isinstance(seed_arg, bytes) and len(seed_arg) == 64
 
-    # R10: self_info refresh fires between import and reboot.
+    # self_info refresh fires between import and reboot.
     coordinator.api.mesh_core.commands.send_appstart.assert_awaited_once()
     coordinator.api._cache_self_info_event.assert_called_once()
 
@@ -2480,7 +2479,7 @@ async def test_ws_import_identity_streaming_happy_64_hex_expands(
     assert len(seed_arg) == 64
 
 
-# ─── T1.12 — streaming flow firmware-error path ─────────────────────────
+# ─── streaming flow firmware-error path ─────────────────────────────────
 
 
 async def test_ws_regenerate_identity_streaming_firmware_error(
@@ -2491,7 +2490,7 @@ async def test_ws_regenerate_identity_streaming_firmware_error(
 ) -> None:
     """Firmware ERROR event short-circuits the chain with import_rejected.
 
-    Asserts (T1.12 / F10):
+    Asserts:
 
     - ``import_private_key`` returns Event(type=ERROR,
       payload={"code_string": "ERR_CODE_ILLEGAL_ARG"}).
@@ -2524,13 +2523,13 @@ async def test_ws_regenerate_identity_streaming_firmware_error(
     steps = [evt["step"] for evt in conn.event_messages]
     assert steps == ["generating", "importing"]
 
-    # Reboot / reload genuinely never fired — F10 was the chain
+    # Reboot / reload genuinely never fired — the old bug was the chain
     # silently continuing after a firmware ERROR.
     coordinator.api.mesh_core.commands.reboot.assert_not_awaited()
     reload_mock.assert_not_awaited()
 
 
-# ─── R8 — verify-after-reload guard surfaces stale pubkey ───────────────
+# ─── verify-after-reload guard surfaces stale pubkey ────────────────────
 
 
 async def test_ws_regenerate_identity_verify_failed_when_pubkey_unchanged(
@@ -2568,7 +2567,7 @@ async def test_ws_regenerate_identity_verify_failed_when_pubkey_unchanged(
     ]
 
 
-# ─── Validation surfaces (preserved from Phase 1) ──────────────────────
+# ─── Validation surfaces (preserved from the original path) ────────────
 
 
 async def test_ws_regenerate_identity_error_no_coordinator(
@@ -2983,12 +2982,12 @@ async def test_ws_search_stored_messages_error_no_store(
 
 # ─── Runtime upstream-removal repair-issue sync ─────────────────────────
 #
-# Phase 1 of the runtime-removal-detection proposal hooks
+# The runtime-removal detection hooks
 # `_sync_upstream_repair_issue` into the WS coordinator-discovery path.
 # These tests cover the user-visible flow: upstream present → no issue;
 # upstream removed mid-session → issue surfaces on next WS hit; upstream
-# restored → issue auto-clears on next WS hit. Plus the idempotency
-# loop that backs Risk 1 in the proposal.
+# restored → issue auto-clears on next WS hit. Plus an idempotency
+# loop: repeated hits must not pile up issues.
 
 
 def _has_upstream_repair_issue(hass: HomeAssistant) -> bool:
@@ -3011,14 +3010,14 @@ async def test_ws_get_devices_runtime_removal_creates_repair_issue(
     next backend hit should publish the repair issue rather than
     silently degrade.
     """
-    # Phase 1 — upstream present, normal traffic. No repair issue.
+    # Step 1 — upstream present, normal traffic. No repair issue.
     conn1 = _Connection()
     await _call_ws(ws_api.ws_get_devices, hass, conn1, {"id": 1})
     assert conn1.results
     assert conn1.results[0][1]["devices"][0]["entry_id"] == "meshcore_entry"
     assert not _has_upstream_repair_issue(hass)
 
-    # Phase 2 — upstream removed at runtime (config-entry delete simulation).
+    # Step 2 — upstream removed at runtime (config-entry delete simulation).
     # Pop the bucket entirely; this matches what upstream's unload does
     # in practice (drops the per-entry coordinator, leaves no bucket if
     # it was the only entry).
@@ -3030,7 +3029,7 @@ async def test_ws_get_devices_runtime_removal_creates_repair_issue(
     assert conn2.results == [(2, {"devices": []})]
     assert _has_upstream_repair_issue(hass)
 
-    # Phase 3 — upstream restored (re-add the coordinator). Next WS hit
+    # Step 3 — upstream restored (re-add the coordinator). Next WS hit
     # auto-clears the repair issue.
     hass.data[MESHCORE_DOMAIN] = {"meshcore_entry": coordinator}
 
@@ -3094,7 +3093,7 @@ def test_get_all_coordinators_clears_repair_issue_when_upstream_returns(
 def test_get_coordinator_idempotent_under_panel_polling(
     hass: HomeAssistant,
 ) -> None:
-    """Risk 1: 50× helper calls with upstream absent → exactly 1 issue.
+    """50× helper calls with upstream absent → exactly 1 issue.
 
     The chat panel typically fires get_devices + get_contacts +
     get_channels on every load; if the user is reloading aggressively,
@@ -3114,7 +3113,7 @@ def test_get_coordinator_idempotent_under_panel_polling(
     assert len(matching) == 1
 
 
-# ─── ws_get_messages_around (Phase 2) ──────────────────────────────────
+# ─── ws_get_messages_around ────────────────────────────────────────────
 
 
 async def _seed_companion_with_messages(
@@ -3170,7 +3169,7 @@ async def _seed_companion_with_messages(
 async def test_get_messages_around_anchor_in_middle(
     hass: HomeAssistant,
 ) -> None:
-    """Phase 2 happy path: anchor mid-conversation returns a centred window.
+    """Happy path: anchor mid-conversation returns a centred window.
 
     100-message conversation, anchor at chronological index 50 (id
     ``msg_050``), default ``before_limit=25`` + ``after_limit=50``.
@@ -3221,7 +3220,7 @@ async def test_get_messages_around_anchor_in_middle(
 async def test_get_messages_around_anchor_not_found(
     hass: HomeAssistant,
 ) -> None:
-    """Anchor missing from store → R3 fallback path (newest-N).
+    """Anchor missing from store → fallback path (newest-N).
 
     A bogus ``anchor_id`` (one that's never been stored) shouldn't
     error — the panel relies on this graceful path so a pruned or

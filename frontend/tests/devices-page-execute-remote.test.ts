@@ -54,7 +54,7 @@ function makeDevice(): ManagedDevice {
   } as unknown as ManagedDevice;
 }
 
-describe('devices-page._executeRemoteAction toast branch (Phase 2 Option A)', () => {
+describe('devices-page._executeRemoteAction toast branch', () => {
   let page: HTMLElement & {
     hass?: HomeAssistant;
     config?: { entry_id: string };
@@ -119,7 +119,7 @@ describe('devices-page._executeRemoteAction toast branch (Phase 2 Option A)', ()
     expect(page._statusMessage?.text).toContain('boom');
   });
 
-  it('surfaces "Login not confirmed" advisory text from the backend (Option A end-to-end)', async () => {
+  it('surfaces "Login not confirmed" advisory text from the backend (end-to-end)', async () => {
     // When the backend prefixes the response with "Login not confirmed — ",
     // it still returns success: true (advisory, not error). The toast
     // therefore shows success styling but the advisory text is visible

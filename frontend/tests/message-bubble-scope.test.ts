@@ -13,7 +13,7 @@ it('distinguishes waiting, unobservable and observed zero-repeat sends', () => {
   expect(bubble._getStatusLabel({ status: 'failed', repeatsObservable: false })).toBe('Failed');
 });
 
-// Change 6 — inbound region scope in the bubble timestamp line.
+// Inbound region scope in the bubble timestamp line.
 // "*" renders as "🌐 all regions", a region name verbatim, nothing when
 // absent. Incoming bubbles only — the outbound scope is shown by the
 // thread-header chip, so outgoing bubbles are unaffected.

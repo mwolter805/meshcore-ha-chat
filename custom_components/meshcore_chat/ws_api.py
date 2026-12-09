@@ -1353,8 +1353,8 @@ async def ws_set_device_config(hass, connection, msg):
                             # appears in entity_ids. An earlier bug
                             # used `_{old_name}` /
                             # `_{new_name}` which rendered as
-                            # `_MattDub` / `_Test Rename` instead of
-                            # the real `_mattdub` / `_test_rename`.
+                            # `_My Node` / `_Test Rename` instead of
+                            # the real `_my_node` / `_test_rename`.
                             "old_suffix": old_suffix,
                             "new_suffix": new_suffix,
                             "count": str(len(migrated_pairs)),
@@ -2884,9 +2884,8 @@ async def ws_remove_contact(hass, connection, msg):
 # Discovery-mode traces delegate to the upstream meshcore.trace service
 # (PR #216, meshcore>=2.6.0). Explicit-path traces (when 'path' is
 # provided) keep the original inlined SDK plumbing because the upstream
-# service does not currently accept an explicit-path argument — see
-# Session 53 / Session 55 Addendum 2 in the meshcore-ha workspace log
-# for the production case the explicit-path branch protects.
+# service does not currently accept an explicit-path argument; real
+# explicit-path traces depend on this branch.
 
 
 def _trace_error_for(
@@ -3099,7 +3098,7 @@ async def _ws_trace_explicit(
         # Pass the user's comma-hex string through unchanged — send_trace()
         # parses it internally and its debug log shows the exact input
         # verbatim, which aids diagnosis if a typo slips through.
-        # Session 55 Addendum 2: pass flags=None so the SDK derives flags
+        # Pass flags=None so the SDK derives flags
         # from the user's per-hop hex width
         # (meshcore_py/messaging.py:249-268).
         trace_path_arg = explicit_path
