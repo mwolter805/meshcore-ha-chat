@@ -6,9 +6,9 @@ __pycache__/
 .pytest_cache/
 pytest-cache-files-*/
 
-# Test venv (per CLAUDE.md "Python Tests (meshcore-ha-chat)" — uv-managed,
-# rebuildable via `uv venv --python 3.14 .venv && .venv/bin/pip install
-# pytest-homeassistant-custom-component`).
+# Test venv (uv-managed, rebuildable from the hashed requirements_test.txt
+# via `uv venv --python 3.14 .venv && uv pip install --python .venv
+# --require-hashes -r requirements_test.txt`).
 .venv/
 
 # Test coverage

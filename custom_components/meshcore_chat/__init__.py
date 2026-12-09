@@ -16,8 +16,8 @@ Two responsibilities at runtime:
      the WS commands above and *sends* new messages via the upstream
      ``meshcore.send_*`` services — never via this integration.
 
-The hard manifest dependency on ``meshcore`` (since 4e65769) plus the
-config-flow abort (since 594c9aa) guarantee the upstream integration is
+The hard manifest dependency on ``meshcore`` plus the
+config-flow abort guarantee the upstream integration is
 present whenever ``async_setup_entry`` runs here.
 """
 from __future__ import annotations

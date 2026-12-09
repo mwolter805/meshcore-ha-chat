@@ -1,0 +1,10 @@
+{
+  "code": "home_assistant_error",
+  "message": "Mesh traffic flood lane is empty; try again in 119 seconds",
+  "translation_domain": "meshcore",
+  "translation_key": "traffic_deferred",
+  "translation_placeholders": {
+    "lane": "flood",
+    "seconds": "119"
+  }
+}

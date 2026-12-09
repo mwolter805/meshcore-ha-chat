@@ -2,14 +2,13 @@
 either USE it (read ``msg.get("entry_id")`` / ``msg["entry_id"]`` in the
 body) or DOCUMENT THE IGNORE (sanctioned phrase in the docstring).
 
-Catches the F-B / F-C class of bug at merge time. A handler that
+Catches the ignored-``entry_id`` class of bug at merge time. A handler that
 declares ``entry_id`` in its schema but never reads it (SILENT-IGNORE)
 is a leaky-protocol bug: the wire-shape implies entry-scoping, the
 implementation doesn't honour it. ``ws_get_unread_counts`` was the
-canonical example before Phase 4 fixed it.
+canonical example before it was fixed.
 
-Categories per ``docs/Forensics - Multi-Entry Switching Analysis.md``
-§F-C:
+Categories:
   GOOD            : passes via case (a) — body reads entry_id.
   DOCUMENTED-IGNORE: passes via case (b) — sanctioned docstring phrase.
   SILENT-IGNORE   : FAILS this test.
@@ -18,9 +17,8 @@ Categories per ``docs/Forensics - Multi-Entry Switching Analysis.md``
                     for the actual lookup behavior; that is out of scope
                     for this static audit.
 
-Pure source-walk — no HA runtime, no fixtures. Runs in the chat-repo's
-Mac-local ``.venv`` per project CLAUDE.md §"Python Tests
-(meshcore-ha-chat)".
+Pure source-walk — no HA runtime, no fixtures. Runs with the rest of
+the Python tests.
 """
 from __future__ import annotations
 
@@ -169,8 +167,8 @@ def test_every_entry_id_schema_handler_either_uses_or_documents_the_ignore() -> 
         failures.append((node.name, node.lineno))
 
     # Sanity check: this audit should be inspecting the full set of
-    # entry_id-declaring handlers documented in forensics §F-C (29 hits
-    # at HEAD 8963ec7). If the count drops to zero, the audit is silently
+    # entry_id-declaring handlers (29 when this audit was written). If
+    # the count drops to zero, the audit is silently
     # not running — likely a parser/path regression, not a clean codebase.
     assert inspected > 0, (
         f"Audit inspected zero entry_id-declaring handlers in {WS_API}. "
@@ -180,8 +178,7 @@ def test_every_entry_id_schema_handler_either_uses_or_documents_the_ignore() -> 
 
     assert not failures, (
         "WS handlers with ``entry_id`` in schema but no body read and no "
-        "sanctioned docstring phrase (SILENT-IGNORE — see forensics "
-        "§F-C):\n"
+        "sanctioned docstring phrase (SILENT-IGNORE):\n"
         + "\n".join(f"  {name}() at line {lineno}" for name, lineno in failures)
         + "\n\nFix options: (a) read msg.get(\"entry_id\") in the body and "
         "thread it to the appropriate resolver, or (b) document the "

@@ -1,6 +1,6 @@
 """Unit tests for ``custom_components.meshcore_chat.__init__``.
 
-Phase 4C of the HA Quality + Best Practices Remediation. Covers the
+Covers the
 event-handler dispatch surface — the four ``hass.bus`` listeners
 registered by ``async_setup_entry`` and the small support helpers
 (``_resolve_store``, ``_store_message_id``, ``_async_options_updated``,
@@ -81,7 +81,7 @@ def config_entry(
         options={},
     )
     entry.add_to_hass(hass)
-    # runtime_data is the post-2024.6 Bronze pattern (Phase 2 migration).
+    # runtime_data is the post-2024.6 Bronze pattern.
     entry.runtime_data = MeshCoreChatRuntimeData(store=mock_store)
     return entry
 
@@ -328,8 +328,8 @@ async def test_message_handler_inbound_fires_derived_unread_event(
 ) -> None:
     """Inbound (non-outgoing) messages fire EVENT_UNREAD_UPDATED.
 
-    Phase 1 of `Cursor-Derived Unread Count and Mark-Read Gate Fix`
-    (2026-05-08): replaces the prior ``tracker.mark_unread`` call. The
+    Since the cursor-derived unread count (2026-05-08), this replaces
+    the prior ``tracker.mark_unread`` call. The
     handler now reads the persistent cursor, asks the message store
     for the count of inbound messages newer than the cursor, and fires
     the bus event with that count attached. The tracker is no longer
@@ -548,8 +548,8 @@ async def test_unload_entry_clears_tracker_when_last_entry(
 ) -> None:
     """Last-entry unload → tracker is flushed AND cleared, store unloaded.
 
-    Phase 1 of the last-read anchor proposal added a debounced-save
-    flush on unload (R6 mitigation: HA shutdown mid-debounce must not
+    The last-read anchor work added a debounced-save
+    flush on unload (HA shutdown mid-debounce must not
     lose the cursor snapshot). Both ``_flush`` and ``clear`` fire on
     last-entry unload — flush first so any pending write lands before
     the in-memory counts are reset.
@@ -673,7 +673,7 @@ def test_sync_no_op_when_absent_and_issue_already_present(
 def test_sync_idempotent_under_50x_loop_absent(
     hass: HomeAssistant,
 ) -> None:
-    """Risk 1 verification: 50x calls with upstream absent → exactly 1 issue.
+    """50x calls with upstream absent → exactly 1 issue.
 
     HA's issue registry dedupes by (domain, issue_id); repeated
     create-issue calls with the same key are no-ops, so the panel-

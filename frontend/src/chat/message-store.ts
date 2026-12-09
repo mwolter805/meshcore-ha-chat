@@ -275,13 +275,14 @@ export class MessageStore {
     this._pendingCalls.delete(id);
   }
 
-  markOptimisticFailed(id: string): void {
+  markOptimisticFailed(id: string, reason?: string): void {
     const original = this._pendingCalls.get(id);
     this._pendingCalls.delete(id);
     if (!original) return;
     const failed: ChatMessage = {
       ...original,
       deliveryStatus: { status: 'failed', collecting: false },
+      ...(reason ? { failureReason: reason } : {}),
     };
     this._messages = [...this._messages.filter(m => m.id !== id), failed];
     this._messages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());

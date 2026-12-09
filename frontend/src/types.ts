@@ -10,7 +10,18 @@ export interface HomeAssistant {
   states: Record<string, HassEntity>;
   entities: Record<string, EntityRegistryEntry>;
   callApi: <T>(method: string, path: string) => Promise<T>;
-  callService: (domain: string, service: string, data?: Record<string, unknown>) => Promise<void>;
+  /**
+   * ``notifyOnError`` (fifth argument) is true by default: Home Assistant then
+   * shows its own pop-up when the call fails. Pass false to handle the error
+   * in the panel instead.
+   */
+  callService: (
+    domain: string,
+    service: string,
+    data?: Record<string, unknown>,
+    target?: Record<string, unknown>,
+    notifyOnError?: boolean,
+  ) => Promise<void>;
   callWS: <T>(msg: Record<string, unknown>) => Promise<T>;
   connection: {
     subscribeEvents: (
@@ -144,6 +155,8 @@ export interface ChatMessage {
   rxLogData?: Array<Record<string, unknown>>;
   /** Delivery status information */
   deliveryStatus?: DeliveryStatus;
+  /** Why an outgoing message was not sent; shown under a failed bubble. */
+  failureReason?: string;
   /** Number of repeaters in message path */
   repeaterCount?: number;
   /**

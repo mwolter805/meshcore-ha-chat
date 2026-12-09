@@ -9,10 +9,36 @@ import type {
   StoredMessage,
   FloodScopes,
 } from './types';
+import { ServiceCallError } from './service-call-error';
 
 /**
  * Thin wrappers around Home Assistant WebSocket and service APIs for MeshCore
  */
+
+function toServiceCallError(prefix: string, error: unknown): ServiceCallError {
+  let serviceMessage: string | undefined;
+  let translationKey: string | undefined;
+  let translationPlaceholders: Record<string, string> | undefined;
+  if (typeof error === 'string') {
+    serviceMessage = error;
+  } else if (error && typeof error === 'object') {
+    const e = error as Record<string, unknown>;
+    if (typeof e.message === 'string') serviceMessage = e.message;
+    if (typeof e.translation_key === 'string') translationKey = e.translation_key;
+    const raw = e.translation_placeholders;
+    if (raw && typeof raw === 'object') {
+      translationPlaceholders = {};
+      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        translationPlaceholders[k] = String(v);
+      }
+    }
+  }
+  return new ServiceCallError(prefix, {
+    serviceMessage: serviceMessage?.trim() || undefined,
+    translationKey,
+    translationPlaceholders,
+  });
+}
 
 /**
  * Get list of available MeshCore devices
@@ -90,9 +116,11 @@ export async function sendChannelMessage(
     // scope, sends, and resets it afterward (meshcore-dev/meshcore-ha
     // #250), so no scope state lingers on the radio between sends.
     if (scope) data.scope = scope;
-    await hass.callService('meshcore', 'send_channel_message', data);
+    // notifyOnError=false: the panel shows the reason under the failed
+    // bubble, so Home Assistant's own pop-up would be a second notice.
+    await hass.callService('meshcore', 'send_channel_message', data, undefined, false);
   } catch (error) {
-    throw new Error(`Failed to send channel message: ${String(error)}`);
+    throw toServiceCallError('Failed to send channel message', error);
   }
 }
 
@@ -114,9 +142,9 @@ export async function sendDirectMessage(
       message,
     };
     if (entryId) data.entry_id = entryId;
-    await hass.callService('meshcore', 'send_message', data);
+    await hass.callService('meshcore', 'send_message', data, undefined, false);
   } catch (error) {
-    throw new Error(`Failed to send direct message: ${String(error)}`);
+    throw toServiceCallError('Failed to send direct message', error);
   }
 }
 
@@ -921,6 +949,10 @@ export async function getNodeCounts(
 export interface SearchResult {
   id: string;
   sender: string;
+  /** Room post writer's name (null when not a contact); room posts only. */
+  author?: string | null;
+  /** Room post writer's public key prefix; room posts only. */
+  signature?: string;
   text: string;
   timestamp: string;
   entity_id: string;
