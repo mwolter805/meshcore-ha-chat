@@ -22,6 +22,7 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 - The Python tests now name the exact test package version, and so the exact Home Assistant version, they run against. Dependabot proposes newer versions.
 - A test helper no longer uses a Python function that Python 3.16 removes.
 - Dependabot no longer proposes Babel 8. The build's Babel plugin for rollup does not support Babel 8 yet.
+- The tools that build and test the panel (rollup and its plugins, vitest 5) and the GitHub Actions the checks use are updated, from Dependabot's pull requests #59, #60, #62, #64 and #73. The panel file that ships is byte for byte the same.
 
 ## [0.3.2] - 2026-11-13
 
