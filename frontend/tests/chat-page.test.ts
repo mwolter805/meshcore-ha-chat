@@ -992,6 +992,20 @@ describe('explicit send rejection recovery', () => {
     expect(p._inputText).toBe('refused text');
   });
 
+  it('keeps the text of a panel-side JavaScript error out of the bubble and logs it to the console', async () => {
+    const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+    const p = priv(page);
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(api.sendChannelMessage).mockRejectedValueOnce(new TypeError('x is undefined'));
+    p._inputText = 'broken send';
+    p._conversationResolved = true;
+    await p._sendMessage();
+    const failed = p._messageStore!.messages.filter(m => m.deliveryStatus?.status === 'failed');
+    expect(failed[0].failureReason).toBe('Not sent. No reason was given.');
+    expect(spy.mock.calls.some(call => call.some(arg => arg instanceof TypeError && arg.message === 'x is undefined'))).toBe(true);
+    spy.mockRestore();
+  });
+
   it('says no reason was given when the send fails with no message', async () => {
     const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
     const p = priv(page);

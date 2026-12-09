@@ -98,17 +98,39 @@ describe('describeSendFailure', () => {
     expect(line).not.toContain('7');
   });
 
-  it('falls back to the parent message for any other reason', async () => {
-    const tooLong = {
+  it.each([
+    ['channel_message_too_long', 'The channel message is 190 bytes. This companion can send 150 bytes. Make the message shorter, or set truncate to cut it to fit.'],
+    ['direct_message_too_long', 'The direct message is 190 bytes. The radio accepts 150 bytes and refuses anything longer. Make the message shorter.'],
+  ])('uses a Chat line for %s, not the parent text that mentions truncate', async (key, message) => {
+    const { hass } = hassRejecting({
       code: 'service_validation_error',
-      message: 'The channel message is 190 bytes. This companion can send 150 bytes. Make the message shorter.',
+      message,
       translation_domain: 'meshcore',
-      translation_key: 'channel_message_too_long',
+      translation_key: key,
       translation_placeholders: { size: '190', limit: '150' },
-    };
-    const { hass } = hassRejecting(tooLong);
+    });
     const err = await failureOf(sendChannelMessage(hass, 1, 'hi'));
-    expect(describeSendFailure(sendFailureInfoFromError(err))).toBe(`Not sent: ${tooLong.message}`);
+    const line = describeSendFailure(sendFailureInfoFromError(err));
+    expect(line).toBe('Not sent: the message is too long (190 of 150 bytes). Shorten it and try again.');
+    expect(line).not.toContain('truncate');
+  });
+
+  it('falls back to the parent message for a too-long error with no usable placeholders', () => {
+    expect(describeSendFailure({ translationKey: 'channel_message_too_long', message: 'parent text' })).toBe(
+      'Not sent: parent text',
+    );
+  });
+
+  it('falls back to the parent message for any other reason', async () => {
+    const other = {
+      code: 'home_assistant_error',
+      message: 'Something the parent said',
+      translation_domain: 'meshcore',
+      translation_key: 'send_message_target_required',
+    };
+    const { hass } = hassRejecting(other);
+    const err = await failureOf(sendChannelMessage(hass, 1, 'hi'));
+    expect(describeSendFailure(sendFailureInfoFromError(err))).toBe(`Not sent: ${other.message}`);
   });
 
   it('says no reason was given when there is no message', () => {
@@ -117,9 +139,9 @@ describe('describeSendFailure', () => {
     expect(describeSendFailure(sendFailureInfoFromError(undefined))).toBe('Not sent. No reason was given.');
   });
 
-  it('shows the message of a plain Error thrown inside the panel', () => {
-    expect(describeSendFailure(sendFailureInfoFromError(new Error('Invalid channel index')))).toBe(
-      'Not sent: Invalid channel index',
-    );
+  it('does not show the text of a JavaScript error raised inside the panel', () => {
+    for (const bad of [new Error('Invalid channel index'), new TypeError('x is undefined'), 'plain string']) {
+      expect(describeSendFailure(sendFailureInfoFromError(bad))).toBe('Not sent. No reason was given.');
+    }
   });
 });
