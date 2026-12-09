@@ -26,6 +26,7 @@ const proc = (globalThis as unknown as {
 interface Mocks {
   relayCalls: Array<{ cb: (e: unknown) => void; msg: Record<string, unknown> }>;
   eventCalls: Array<{ cb: (e: unknown) => void; type: string }>;
+  eventUnsubs: Array<ReturnType<typeof vi.fn>>;
   unsubscribeRelay: ReturnType<typeof vi.fn>;
   hass: Record<string, unknown>;
 }
@@ -34,6 +35,7 @@ function makeHass(opts: { relay: 'ok' | 'missing' | 'refused'; events: 'ok' | 'r
   const relayCalls: Mocks['relayCalls'] = [];
   const eventCalls: Mocks['eventCalls'] = [];
   const unsubscribeRelay = vi.fn();
+  const eventUnsubs: Array<ReturnType<typeof vi.fn>> = [];
   const hass = {
     states: {},
     callWS: vi.fn(async () => ({})),
@@ -49,11 +51,13 @@ function makeHass(opts: { relay: 'ok' | 'missing' | 'refused'; events: 'ok' | 'r
       subscribeEvents: async (cb: (e: unknown) => void, type: string) => {
         if (opts.events === 'refused') throw { code: 'unauthorized' };
         eventCalls.push({ cb, type });
-        return () => undefined;
+        const unsubscribe = vi.fn();
+        eventUnsubs.push(unsubscribe);
+        return unsubscribe;
       },
     },
   };
-  return { relayCalls, eventCalls, unsubscribeRelay, hass };
+  return { relayCalls, eventCalls, eventUnsubs, unsubscribeRelay, hass };
 }
 
 async function mountPanel(hass: unknown): Promise<Panel> {
@@ -116,9 +120,22 @@ describe('panel shell event subscriptions', () => {
 
   it('falls back to Home Assistant events for an administrator when the relay is missing', async () => {
     const m = makeHass({ relay: 'missing', events: 'ok' });
-    await mountPanel(m.hass);
+    const panel = await mountPanel(m.hass);
     const types = m.eventCalls.map((c) => c.type);
     for (const t of EVENTS) expect(types).toContain(t);
+
+    // An event that arrives on the fallback reaches the panel's handler.
+    const loadUnread = vi.fn();
+    (panel as unknown as { _loadUnreadCounts: () => void })._loadUnreadCounts = loadUnread;
+    const unread = m.eventCalls.find((c) => c.type === 'meshcore_unread_updated');
+    unread?.cb({ event_type: 'meshcore_unread_updated', data: { entity_id: 'binary_sensor.x_messages' } });
+    expect(loadUnread).toHaveBeenCalledTimes(1);
+
+    // Removing the panel releases every handle the fallback was given.
+    const fallbackUnsubs = m.eventUnsubs.slice(0, EVENTS.length);
+    expect(fallbackUnsubs).toHaveLength(EVENTS.length);
+    panel.remove();
+    for (const unsubscribe of fallbackUnsubs) expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
   it('releases the relay subscription when the panel is removed', async () => {
