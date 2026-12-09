@@ -167,7 +167,8 @@ def test_every_entry_id_schema_handler_either_uses_or_documents_the_ignore() -> 
         failures.append((node.name, node.lineno))
 
     # Sanity check: this audit should be inspecting the full set of
-    # entry_id-declaring handlers (29 at commit 8963ec7). If the count drops to zero, the audit is silently
+    # entry_id-declaring handlers (29 when this audit was written). If
+    # the count drops to zero, the audit is silently
     # not running — likely a parser/path regression, not a clean codebase.
     assert inspected > 0, (
         f"Audit inspected zero entry_id-declaring handlers in {WS_API}. "

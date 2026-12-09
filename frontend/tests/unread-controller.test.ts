@@ -8,7 +8,7 @@ import type { RenderItem } from '../src/types';
 //
 // The two pre-refactor badge-lookup implementations, copied verbatim
 // from `conversation-list._getUnreadCount` and
-// `chat-page._getUnreadCountForSelected` as of commit 59eaaa3. The
+// `chat-page._getUnreadCountForSelected` before the refactor. The
 // controller unifies them into `UnreadController.badgeCount`; these
 // references pin the equivalence — `badgeCount` must match both on a
 // shared fixture.

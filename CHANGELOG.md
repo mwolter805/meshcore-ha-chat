@@ -178,9 +178,9 @@ First tagged release. Active development continues; treat this as an early previ
 
 A pre-public-release audit landed for this version:
 
-- **Admin gate on 15 destructive WebSocket handlers** (b45cfc8). Non-admin HA users can no longer wipe channel keys, regenerate the companion identity, reconfigure the radio, or issue commands to managed repeaters. See [INSTRUCTIONS.md → Permissions](./INSTRUCTIONS.md#permissions) for the full list.
-- **XSS hardening** (58454b8). Mention rendering escapes HTML instead of using `unsafeHTML`; regression test covers the previous attack vector.
-- **Identity-dialog hardening** (21e5454). Hex validation on key fields; IMPORT flow requires typed confirmation.
+- **Admin gate on 15 destructive WebSocket handlers.** Non-admin HA users can no longer wipe channel keys, regenerate the companion identity, reconfigure the radio, or issue commands to managed repeaters. See [INSTRUCTIONS.md → Permissions](./INSTRUCTIONS.md#permissions) for the full list.
+- **XSS hardening.** Mention rendering escapes HTML instead of using `unsafeHTML`; regression test covers the previous attack vector.
+- **Identity-dialog hardening.** Hex validation on key fields; IMPORT flow requires typed confirmation.
 
 ### What's in 0.2.0
 

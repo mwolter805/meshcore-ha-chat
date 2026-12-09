@@ -5,7 +5,8 @@ import { html, render } from 'lit';
 import '../src/components/message-bubble';
 import type { ChatMessage, MessageGroup } from '../src/types';
 
-// Regression coverage for an XSS finding (pre-public-release audit, 2026-05-01).
+// Regression coverage for mention rendering: peer-supplied text must never
+// become live HTML.
 //
 // Before the fix, _renderTextWithMentions handed peer-supplied message
 // text to unsafeHTML — any peer on a meshcore channel could deliver a

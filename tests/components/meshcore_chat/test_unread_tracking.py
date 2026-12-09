@@ -15,8 +15,7 @@ Coverage:
    still fires the cleared-badge event (defensive no-op for empty
    conversations).
 4. ``clear()`` is a no-op that preserves the persistent cursor
-   (locked decision 2026-05-04: a config-entry reload should not wipe
-   the user's read positions).
+   (a config-entry reload must not wipe the user's read positions).
 5. ``_flush()`` drains any pending debounced write, used by
    ``async_unload_entry`` to cover HA shutdown mid-debounce.
 
@@ -182,13 +181,13 @@ async def test_mark_read_with_none_message_does_not_advance_cursor(
     assert all(e["unread_count"] == 0 for e in events)
 
 
-# ─── clear() is a no-op (locked decision) ──────────────────────────────
+# ─── clear() is a no-op: a reload keeps read positions ─────────────────
 
 
 async def test_clear_preserves_last_read(tracker: UnreadTracker) -> None:
     """``clear()`` preserves cursors.
 
-    Locked 2026-05-04: a config-entry reload (which calls
+    A config-entry reload (which calls
     clear() via async_unload_entry's last-entry branch) must not wipe
     the user's read positions. The cursor-derived unread count
     removed the in-memory ``_unread``
@@ -266,7 +265,7 @@ async def test_async_load_handles_missing_store(hass: HomeAssistant) -> None:
 
 
 async def test_debounce_constant_matches_expected(hass: HomeAssistant) -> None:
-    """Pin the debounce constant at 2000 ms (locked value).
+    """Pin the debounce constant at 2000 ms.
 
     Guards against an accidental tuning that would silently change the
     worst-case loss window on an HA shutdown.
