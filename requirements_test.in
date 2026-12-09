@@ -1,0 +1,23 @@
+# Test dependencies for meshcore-ha-chat, the list people edit.
+#
+# requirements_test.txt is made from this file and names every package
+# with its exact version and hashes, so the tests install the same
+# files every time. After changing this file, rebuild it with:
+#
+#   uv pip compile --universal --generate-hashes --python-version 3.14.2 \
+#     --output-file requirements_test.txt requirements_test.in
+#
+# Install into a Python 3.14 virtualenv (matching the Python version in
+# the deployed HA Docker image):
+#
+#   uv venv --python 3.14 .venv
+#   uv pip install --require-hashes -r requirements_test.txt
+#   .venv/bin/python -m pytest tests/ -v
+#
+# pytest-homeassistant-custom-component pulls Home Assistant core as a
+# transitive dep, so this single line gets the entire HA test surface
+# (hass fixture, MockConfigEntry, registry fakes, etc.). Each release of
+# it pins one Home Assistant version. Dependabot proposes newer versions
+# and rebuilds requirements_test.txt with them.
+
+pytest-homeassistant-custom-component==0.13.375

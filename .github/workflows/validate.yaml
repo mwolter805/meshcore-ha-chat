@@ -120,7 +120,10 @@ jobs:
           cache-dependency-path: requirements_test.txt
 
       - name: Install test dependencies
-        run: python -m pip install -r requirements_test.txt
+        # requirements_test.txt names every package with its hashes
+        # (made from requirements_test.in), so pip installs exactly
+        # those files or stops.
+        run: python -m pip install --require-hashes -r requirements_test.txt
 
       - name: Run tests
         run: python -m pytest tests/
