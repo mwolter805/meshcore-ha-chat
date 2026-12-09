@@ -154,6 +154,16 @@ export class MessageBubble extends LitElement {
       color: #fff;
     }
 
+    .send-failure {
+      margin-top: 4px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.3;
+      color: var(--error-color, #db4437);
+      background: rgba(255, 255, 255, 0.92);
+    }
+
     .timestamp {
       font-size: 11px;
       color: var(--timestamp-color, var(--secondary-text-color, #727272));
@@ -341,6 +351,9 @@ export class MessageBubble extends LitElement {
     return html`
       <div class=${this._classMap(bubbleClasses)} data-msg-id=${msg.id} @click=${(e: Event) => { e.stopPropagation(); this._selectedMessage = msg; }}>
         <div class="message-text">${this._renderTextWithMentions(msg.text, msg.mentions)}</div>
+        ${msg.isOutgoing && msg.deliveryStatus?.status === 'failed' && msg.failureReason
+          ? html`<div class="send-failure" role="status">${msg.failureReason}</div>`
+          : ''}
         <div class="timestamp">${statusLabel ? html`<span class="delivery-status">${statusLabel}</span> · ` : ''}${ts}${scopeLabel ? html` · <span class="flood-scope">${scopeLabel}</span>` : ''}</div>
       </div>
     `;

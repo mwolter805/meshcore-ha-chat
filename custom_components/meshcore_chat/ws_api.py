@@ -861,6 +861,69 @@ def ws_get_flood_scopes(hass, connection, msg):
 # Returns tracked repeaters and clients with entity IDs
 
 
+def _effective_update_interval(coordinator, pubkey_prefix: str, configured: int) -> int | float:
+    """Poll interval the parent uses for a tracked node, else the configured one.
+
+    meshcore-ha 3.0.6 raises a node's interval under its Governed traffic
+    policy when many nodes are tracked, and its own Online sensor judges the
+    node by that raised value. ``get_device_update_interval`` exists on every
+    supported parent, but older ones return the configured value. The result
+    is used only when it is a number; anything else keeps ``configured``.
+    """
+    getter = getattr(coordinator, "get_device_update_interval", None)
+    if not callable(getter):
+        return configured
+    try:
+        value = getter(pubkey_prefix)
+    except Exception:  # noqa: BLE001 - a parent internal; never fail the device list
+        _LOGGER.debug("get_device_update_interval failed for %s", pubkey_prefix, exc_info=True)
+        return configured
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return configured
+    return value
+
+
+def _online_entity_id(
+    hass: HomeAssistant,
+    entry_id: str,
+    node_type: str,
+    pubkey_prefix: str,
+    name: str,
+) -> str:
+    """Entity id of the parent's Online sensor for a tracked node.
+
+    The sensor is found in the entity registry, so a user renaming the entity
+    does not break the lookup. The parent's unique id ends with the node's
+    configured name, so a renamed node would miss an exact lookup; the sensor
+    is therefore found as the ``meshcore`` binary sensor of this config entry
+    whose unique id starts with ``<entry>_<type>_<prefix>_online_``. When the
+    registry has no such entry (an older parent that builds its unique ids
+    differently, or the sensor is not created yet) the name pattern the parent
+    uses for the default entity id is returned, as before.
+    """
+    safe_name = sanitize_name(name)
+    registry = er.async_get(hass)
+    stem = f"{entry_id}_{node_type}_{pubkey_prefix}_online_"
+    exact = registry.async_get_entity_id(
+        ENTITY_DOMAIN_BINARY_SENSOR,
+        MESHCORE_DOMAIN,
+        f"{stem}{pubkey_prefix[:10]}_{safe_name}",
+    )
+    if exact:
+        return exact
+    for entry in er.async_entries_for_config_entry(registry, entry_id):
+        if (
+            entry.domain == ENTITY_DOMAIN_BINARY_SENSOR
+            and entry.platform == MESHCORE_DOMAIN
+            and isinstance(entry.unique_id, str)
+            and entry.unique_id.startswith(stem)
+        ):
+            return entry.entity_id
+    return format_entity_id(
+        ENTITY_DOMAIN_BINARY_SENSOR, pubkey_prefix[:10], "online", safe_name
+    )
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "meshcore_chat/get_managed_devices",
@@ -894,7 +957,10 @@ def ws_get_managed_devices(hass, connection, msg):
         last_success = coordinator._last_successful_request.get(pubkey_prefix)
         if last_success is None:
             return "unknown"
-        staleness_window = max(update_interval, 300) * 2.5
+        staleness_window = (
+            max(_effective_update_interval(coordinator, pubkey_prefix, update_interval), 300)
+            * 2.5
+        )
         return "online" if (now - last_success) < staleness_window else "offline"
 
     # Process tracked repeaters
@@ -928,11 +994,8 @@ def ws_get_managed_devices(hass, connection, msg):
                 "disable_path_reset": repeater_config.get("disable_path_reset", False),
                 "connected": coordinator.api.connected,
                 "status": _device_status(pubkey_prefix, update_interval),
-                "status_entity_id": format_entity_id(
-                    ENTITY_DOMAIN_BINARY_SENSOR,
-                    pubkey_prefix[:10],
-                    "online",
-                    sanitize_name(repeater_name),
+                "status_entity_id": _online_entity_id(
+                    hass, entry_id, "repeater", pubkey_prefix, repeater_name
                 ),
                 "firmware_version": fw_version,
                 "firmware_update_entity_id": _firmware_update_entity_id(
@@ -956,11 +1019,8 @@ def ws_get_managed_devices(hass, connection, msg):
                 "disable_path_reset": client_config.get("disable_path_reset", False),
                 "connected": coordinator.api.connected,
                 "status": _device_status(pubkey_prefix, update_interval),
-                "status_entity_id": format_entity_id(
-                    ENTITY_DOMAIN_BINARY_SENSOR,
-                    pubkey_prefix[:10],
-                    "online",
-                    sanitize_name(client_name),
+                "status_entity_id": _online_entity_id(
+                    hass, entry_id, "client", pubkey_prefix, client_name
                 ),
             }
         )
@@ -3355,7 +3415,12 @@ async def ws_search_stored_messages(
             if to_date and ts > to_date:
                 continue
 
-            if query in (m.get("text", "")).lower() or query in (m.get("sender", "")).lower():
+            if (
+                query in (m.get("text", "")).lower()
+                or query in (m.get("sender", "")).lower()
+                # A room server post's writer (absent on other messages).
+                or query in (m.get("author") or "").lower()
+            ):
                 results.append({
                     **m,
                     "entity_id": eid,
