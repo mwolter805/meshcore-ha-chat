@@ -7,8 +7,14 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 ### Added
 
 - **Room posts show who wrote them (#69).** In a room server conversation, each post now shows its author's name instead of the room's name. If the author is not one of your contacts, it shows "Unknown" and the first characters of their key. This needs meshcore-ha v3.0.6 or newer. With older versions, rooms look as before. This was checked with simulated room posts only, not with a real room server. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
+- **Search shows who wrote a room post.** In a room server conversation, search results show the writer instead of the room's name, and searching for a writer's name finds their posts. Like the room names above, this was checked with simulated room posts only, not with a real room server.
+- **A message that could not be sent now says why.** When meshcore-ha refuses a send because there has been too much recent traffic, the failed message shows "Not sent: too much recent traffic. Try again in about N seconds." Any other reason meshcore-ha gives is shown the same way. Your text still goes back into the box. Home Assistant's own pop-up for this is turned off, so you see one notice instead of two. The wording is English only.
 
 ### Fixed
+
+- **The battery tile showed "—%" for a node with no battery.** From meshcore-ha 3.0.6, a node on mains power reports an unknown battery level. The tile is now hidden for it, as the panel header already did. If the radio is disconnected, the tile stays and shows "—%".
+- **A tracked device could show as offline between polls.** From meshcore-ha 3.0.6, the parent can poll a node less often when many nodes are tracked. Chat's own online check now uses the same poll interval as meshcore-ha. This only matters when the device's Online sensor is not available.
+- **A renamed "Online" sensor stopped the Devices tab from showing a device's online state.** Chat now finds the sensor by its internal ID, so renaming it in Home Assistant no longer breaks the link.
 
 - **Buttons on the Nodes page ran off a narrow screen (#71).** They now wrap onto a second row. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this fix.
 - **A conversation shows "1 new" for a message you already read.** When a message arrived while you were reading at the bottom of a conversation, it was not marked as read. After you switched to another conversation, the first one showed an unread badge for that message. Messages that arrive while you are at the bottom are now marked as read.
