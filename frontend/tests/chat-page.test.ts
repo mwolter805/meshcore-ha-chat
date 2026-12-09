@@ -1039,6 +1039,68 @@ describe('explicit send rejection recovery', () => {
   });
 });
 
+// A contact's message entity is created by the parent only when the first
+// message to or from that contact arrives after Home Assistant starts. A
+// conversation opened before that has no entity, and must pick it up when it
+// appears instead of staying blind until it is reopened.
+describe('contact conversation whose message entity appears later', () => {
+  const entityId = 'binary_sensor.meshcore_aa_b2c3d4_messages';
+
+  it('resolves the entity when it appears and starts live updates for it', async () => {
+    relayCalls.length = 0;
+    const resolver = await import('../src/chat/entity-resolver');
+    vi.mocked(resolver.discoverContactEntity).mockReturnValue(null);
+    try {
+      const contact = { pubkey_prefix: 'b2c3d4e5f6a7', name: 'Contact' } as unknown as Channel;
+      const page = await mountChatPage({ selectedId: 'b2c3d4e5f6a7', conversations: [contact] });
+      const p = priv(page);
+      expect(p._currentEntityId).toBeNull();
+      expect(relayCalls.some((c) => c.msg.entity_id === entityId)).toBe(false);
+
+      vi.mocked(resolver.discoverContactEntity).mockReturnValue(entityId);
+      page.hass = { ...page.hass, states: { ...page.hass?.states } } as unknown as HomeAssistant;
+      await page.updateComplete;
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(p._currentEntityId).toBe(entityId);
+      expect(relayCalls.some((c) => c.msg.entity_id === entityId)).toBe(true);
+    } finally {
+      vi.mocked(resolver.discoverContactEntity).mockImplementation(
+        (_hass: unknown, _config: unknown, prefix: string) =>
+          `binary_sensor.meshcore_aa_${prefix.substring(0, 6)}_messages`,
+      );
+    }
+  });
+
+  it('keeps looking while the entity is missing and does not re-resolve once it is found', async () => {
+    const resolver = await import('../src/chat/entity-resolver');
+    const discover = vi.mocked(resolver.discoverContactEntity);
+    discover.mockReturnValue(null);
+    try {
+      const contact = { pubkey_prefix: 'b2c3d4e5f6a7', name: 'Contact' } as unknown as Channel;
+      const page = await mountChatPage({ selectedId: 'b2c3d4e5f6a7', conversations: [contact] });
+      page.hass = { ...page.hass } as unknown as HomeAssistant;
+      await page.updateComplete;
+      expect(priv(page)._currentEntityId).toBeNull();
+
+      discover.mockReturnValue(entityId);
+      page.hass = { ...page.hass } as unknown as HomeAssistant;
+      await page.updateComplete;
+      expect(priv(page)._currentEntityId).toBe(entityId);
+
+      const callsAfterFound = discover.mock.calls.length;
+      page.hass = { ...page.hass } as unknown as HomeAssistant;
+      await page.updateComplete;
+      expect(discover.mock.calls.length).toBe(callsAfterFound);
+    } finally {
+      discover.mockImplementation(
+        (_hass: unknown, _config: unknown, prefix: string) =>
+          `binary_sensor.meshcore_aa_${prefix.substring(0, 6)}_messages`,
+      );
+    }
+  });
+});
+
 // ─── Failed-send notices relayed from the parent ─────────────────────────
 describe('relayed send-failed notice', () => {
   const sendFailed = (data: Record<string, unknown>) => ({
@@ -1186,6 +1248,18 @@ describe('relayed send-failed notice', () => {
     const mine = relayCalls.filter((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'));
     expect(mine).toHaveLength(1);
     expect(mine[0].unsubscribed).toBe(1);
+  });
+
+  it('makes no subscription when a pending update runs on an element that is not on the page', () => {
+    const el = document.createElement('meshcore-chat-page') as ChatPage;
+    el.hass = makeMockHass();
+    el.config = makeConfig();
+    // Lit can still run `updated` after the element was removed.
+    (el as unknown as { updated(changed: Map<string, unknown>): void }).updated(
+      new Map<string, unknown>([['hass', undefined]]),
+    );
+    const mine = relayCalls.filter((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'));
+    expect(mine).toHaveLength(0);
   });
 
   it('holds exactly one subscription after the element is reconnected', async () => {

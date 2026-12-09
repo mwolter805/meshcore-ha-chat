@@ -728,6 +728,19 @@ export class ChatPage extends LitElement {
     }
     if (changedProperties.has('selectedId')) {
       this._onConversationSelected();
+    } else if (
+      changedProperties.has('hass')
+      && this.selectedId
+      && this._conversationResolved
+      && !this._currentEntityId
+      && this._discoverEntityForSelected()
+    ) {
+      // The conversation was opened before its message entity existed (the
+      // parent creates it when the first message to or from the contact
+      // arrives after Home Assistant starts). Now that it exists, resolve
+      // the conversation again so live updates start. While the entity is
+      // still missing this costs one search of the states per update.
+      this._onConversationSelected();
     }
     // Late-arriving `lastRead` re-anchor. Handles the fresh-panel-load
     // / entry-switch-immediate-click race where the user picks a
@@ -1229,6 +1242,19 @@ export class ChatPage extends LitElement {
       this.unread.beginConversation(entityId, unreadCount);
       this._messageStore.switchEntity(entityId, anchor);
     }
+  }
+
+  /** The selected conversation's message entity, or null if it does not exist (yet). */
+  private _discoverEntityForSelected(): string | null {
+    if (!this.selectedId || !this.hass || !this.config) return null;
+    const conversation = this.conversations.find((c) => {
+      if ('pubkey_prefix' in c) return (c as Contact).pubkey_prefix === this.selectedId;
+      return String((c as Channel).channel_idx) === this.selectedId;
+    });
+    if (!conversation) return null;
+    return 'pubkey_prefix' in conversation
+      ? discoverContactEntity(this.hass, this.config, (conversation as Contact).pubkey_prefix)
+      : discoverChannelEntity(this.hass, this.config, (conversation as Channel).channel_idx);
   }
 
   private async _sendMessage() {
