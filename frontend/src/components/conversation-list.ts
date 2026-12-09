@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Contact, Channel } from '../types';
 import type { UnreadController } from '../chat/unread-controller';
+import { ChatSettingsController, ChatSortOrder, CHAT_SORT_ORDER } from './chat-settings';
 // manage-dialog is loaded by chat-page
 
 type ChatFilter = 'all' | 'unread' | 'dms' | 'channels';
@@ -26,6 +27,9 @@ export class ConversationList extends LitElement {
 
   @state() private _activeFilter: ChatFilter = 'all';
   @state() private _filteredConversations: Array<Contact | Channel> = [];
+
+  private _settings = new ChatSettingsController(this);
+  private _lastSortOrder?: ChatSortOrder;
 
   static styles = css`
     :host {
@@ -238,12 +242,13 @@ export class ConversationList extends LitElement {
     if (
       changedProperties.has('conversations') ||
       changedProperties.has('_activeFilter') ||
-      changedProperties.has('unreadCounts')
+      changedProperties.has('unreadCounts') ||
+      this._lastSortOrder !== this._settings.value.sortOrder
     ) {
+      this._lastSortOrder = this._settings.value.sortOrder;
       this._updateFiltered();
     }
   }
-
   render() {
     return html`
       <div class="sidebar-header">
@@ -449,7 +454,9 @@ export class ConversationList extends LitElement {
     list = [...this._filteredConversations];
 
     // Sort by last activity, with Channels at the top.
-    if (this.unread) {
+
+    // First check if there are messages in the message store (unread).
+    if (this._settings.value.sortOrder === CHAT_SORT_ORDER.RECENT && this.unread) {
       list.sort((a, b) => {
         // negative a comes first. positive b, zero they stay the same.
         const aIsChannel = !('pubkey_prefix' in a);
