@@ -242,6 +242,10 @@ export interface MeshCoreDevice {
   pubkey_prefix: string;
   firmware: string;
   connected: boolean;
+  /** The parent's firmware update entity for this radio; null on an older parent. */
+  firmware_update_entity_id?: string | null;
+  /** Firmware update entities of this radio's tracked repeaters, for the Devices tab dot. */
+  repeater_firmware_update_entity_ids?: string[];
 }
 
 /**
@@ -310,6 +314,8 @@ export interface ManagedDevice {
   status?: 'online' | 'offline' | 'unknown';
   status_entity_id?: string;
   firmware_version?: string;
+  /** The parent's firmware update entity for this repeater; null on an older parent. */
+  firmware_update_entity_id?: string | null;
   stats?: Record<string, unknown>;
   type: 'repeater' | 'client';
 }

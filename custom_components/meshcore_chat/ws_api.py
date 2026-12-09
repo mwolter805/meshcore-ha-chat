@@ -211,6 +211,27 @@ def _get_all_coordinators(hass: HomeAssistant) -> list:
     return coords
 
 
+def _firmware_update_entity_id(
+    hass: HomeAssistant, entry_id: str, pubkey_prefix: str | None = None
+) -> str | None:
+    """Return the entity id of the parent's firmware update entity, if any.
+
+    meshcore-ha 3.0.5 and later create one ``update`` entity for the companion
+    (unique id ``<entry_id>_firmware_update``) and one per tracked repeater or
+    room server (``<entry_id>_repeater_<prefix>_firmware_update``). The entity
+    is found by that unique id in the entity registry, so a user renaming the
+    entity does not break the lookup. An older parent has no such entity: the
+    result is ``None``, never an error. The panel reads the live state of the
+    returned entity itself; Chat only displays the notice and never starts an
+    update.
+    """
+    if pubkey_prefix is None:
+        unique_id = f"{entry_id}_firmware_update"
+    else:
+        unique_id = f"{entry_id}_repeater_{pubkey_prefix}_firmware_update"
+    return er.async_get(hass).async_get_entity_id("update", MESHCORE_DOMAIN, unique_id)
+
+
 def _integration_supports_routed_contact_cleanup(hass: HomeAssistant) -> bool:
     """True when the installed meshcore integration owns the routed contact
     cleanup — i.e. its ``remove_contact`` handler also removes the per-contact
@@ -469,6 +490,17 @@ def ws_get_devices(hass, connection, msg):
     """Return all configured MeshCore companion devices."""
     devices = []
     for entry_id, coordinator in _get_all_coordinators(hass):
+        # The panel reads these entities' live states to show the firmware
+        # notice and the tab dots, without opening the Devices tab first.
+        repeater_update_ids = [
+            update_id
+            for repeater in (getattr(coordinator, "_tracked_repeaters", None) or [])
+            if (
+                update_id := _firmware_update_entity_id(
+                    hass, entry_id, repeater.get("pubkey_prefix", "")
+                )
+            )
+        ]
         devices.append(
             {
                 "entry_id": entry_id,
@@ -477,6 +509,8 @@ def ws_get_devices(hass, connection, msg):
                 "pubkey_prefix": (coordinator.pubkey or "")[:12],
                 "firmware": coordinator.device_info.get("sw_version", ""),
                 "connected": coordinator.api.connected,
+                "firmware_update_entity_id": _firmware_update_entity_id(hass, entry_id),
+                "repeater_firmware_update_entity_ids": repeater_update_ids,
             }
         )
     connection.send_result(msg["id"], {"devices": devices})
@@ -964,6 +998,9 @@ def ws_get_managed_devices(hass, connection, msg):
                     hass, entry_id, "repeater", pubkey_prefix, repeater_name
                 ),
                 "firmware_version": fw_version,
+                "firmware_update_entity_id": _firmware_update_entity_id(
+                    hass, entry_id, pubkey_prefix
+                ),
                 "stats": stats,
             }
         )
