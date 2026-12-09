@@ -6,6 +6,7 @@ import { UnreadController, markReadTailKey, pillLabel } from '../chat/unread-con
 import { buildRenderItems } from '../chat/message-parser';
 import { discoverChannelEntity, discoverContactEntity } from '../chat/entity-resolver';
 import { sendDirectMessage, sendChannelMessage } from '../api';
+import { describeSendFailure, sendFailureInfoFromError } from '../chat/send-failure';
 import {
   AT_BOTTOM_THRESHOLD_PX,
   LAZY_LOAD_TRIGGER_PX,
@@ -1165,7 +1166,12 @@ export class ChatPage extends LitElement {
       if (optimisticId) store?.confirmOptimisticMessage(optimisticId);
     } catch (err) {
       console.error('Failed to send message:', err);
-      if (optimisticId) store?.markOptimisticFailed(optimisticId);
+      if (optimisticId) {
+        store?.markOptimisticFailed(
+          optimisticId,
+          describeSendFailure(sendFailureInfoFromError(err)),
+        );
+      }
       const queue = this._failedDrafts.get(context) ?? [];
       queue.push(text);
       this._failedDrafts.set(context, queue);

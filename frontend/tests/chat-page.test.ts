@@ -58,6 +58,8 @@ import '../src/pages/chat-page';
 import type { ChatPage } from '../src/pages/chat-page';
 // Resolves to the vi.mock factory above — used to assert on send calls.
 import * as api from '../src/api';
+import { ServiceCallError } from '../src/service-call-error';
+import refusal from './fixtures/parent-traffic-refusal.json';
 import { UnreadController } from '../src/chat/unread-controller';
 import type {
   Channel,
@@ -969,6 +971,37 @@ describe('explicit send rejection recovery', () => {
     p._inputText = '';page.selectedId = '0';
     await page.updateComplete;
     expect(p._inputText).toBe('radio A draft');
+  });
+
+  it('puts the parent reason on the failed bubble and keeps the typed text', async () => {
+    const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+    const p = priv(page);
+    vi.mocked(api.sendChannelMessage).mockRejectedValueOnce(
+      new ServiceCallError('Failed to send channel message', {
+        serviceMessage: refusal.message,
+        translationKey: refusal.translation_key,
+        translationPlaceholders: refusal.translation_placeholders,
+      }),
+    );
+    p._inputText = 'refused text';
+    p._conversationResolved = true;
+    await p._sendMessage();
+    const failed = p._messageStore!.messages.filter(m => m.deliveryStatus?.status === 'failed');
+    expect(failed).toHaveLength(1);
+    expect(failed[0].failureReason).toBe('Not sent: too much recent traffic. Try again in about 119 seconds.');
+    expect(p._inputText).toBe('refused text');
+  });
+
+  it('says no reason was given when the send fails with no message', async () => {
+    const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+    const p = priv(page);
+    vi.mocked(api.sendChannelMessage).mockRejectedValueOnce(undefined);
+    p._inputText = 'silent failure';
+    p._conversationResolved = true;
+    await p._sendMessage();
+    const failed = p._messageStore!.messages.filter(m => m.deliveryStatus?.status === 'failed');
+    expect(failed[0].failureReason).toBe('Not sent. No reason was given.');
+    expect(p._inputText).toBe('silent failure');
   });
 
   it('does not infer failure from a normal service return', async () => {
