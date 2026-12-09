@@ -3583,6 +3583,9 @@ _RELAY_EVENT_FIELDS: dict[str, frozenset[str]] = {
             "channel_idx",
         }
     ),
+    # The next three are not used by the panel yet. They are groundwork for
+    # moving the panel shell's unread-badge and channel-list updates onto the
+    # relay, so those also work for users who are not administrators.
     EVENT_UNREAD_UPDATED: frozenset({"entity_id", "unread_count"}),
     f"{MESHCORE_DOMAIN}_channels_updated": frozenset({"entry_id", "channel_idx"}),
     f"{MESHCORE_DOMAIN}_channel_removed": frozenset({"entry_id", "channel_idx"}),
@@ -3631,8 +3634,10 @@ def ws_subscribe_events(hass, connection, msg):
 
     Read-only. `entry_id` and `entity_id` are optional filters: when
     given, an event that names a different entry or conversation is
-    dropped. An unknown `entry_id` is not an error; it simply matches
-    nothing. The result is sent before any event.
+    dropped. An event that carries no `entry_id` (or no `entity_id`)
+    passes that filter, because there is nothing to compare; the panel
+    compares again on its side. An unknown `entry_id` is not an error; it
+    simply matches nothing. The result is sent before any event.
     """
     want_entry = msg.get("entry_id")
     want_entity = msg.get("entity_id")
