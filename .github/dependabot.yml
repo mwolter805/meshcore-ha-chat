@@ -21,6 +21,14 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Stay on Babel 7 until @rollup/plugin-babel, which the build uses,
+      # supports Babel 8 (tracked in rollup/plugins#2014). Remove these
+      # two entries then and update both packages together.
+      - dependency-name: "@babel/core"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@babel/preset-env"
+        update-types: ["version-update:semver-major"]
 
   # Python test/tooling dependencies (requirements_test.txt, pyproject.toml).
   # The integration declares no runtime Python requirements, so this covers
