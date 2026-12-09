@@ -30,6 +30,7 @@ Not tested on a real radio. These changes were checked against recorded or simul
 - the live updates for users who are not administrators
 - the battery tile
 - the device status changes
+- the Devices tab finding a renamed "Online" sensor
 - the fix for a direct-message conversation that did not update live until it was reopened
 - the fix for the channel list and unread badges not updating live for users who are not administrators
 
