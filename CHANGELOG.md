@@ -6,6 +6,7 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 
 ### Added
 
+- **A notice when newer firmware is available.** If meshcore-ha reports that your radio or a tracked repeater can be updated, Chat now shows an orange notice on that device. It shows the new version, the version you have, and a link to the release notes. For your radio it is on the Settings tab. For a repeater it is on the Devices tab. The Settings and Devices tab names also get a small orange dot while a notice is showing. The notice goes away when the update is installed or skipped. Chat only tells you about updates; it never installs them. This needs meshcore-ha v3.0.5 or newer. With older versions you see nothing new.
 - **Room posts show who wrote them (#69).** In a room server conversation, each post now shows its author's name instead of the room's name. If the author is not one of your contacts, it shows "Unknown" and the first characters of their key. This needs meshcore-ha v3.0.6 or newer. With older versions, rooms look as before. This was checked with simulated room posts only, not with a real room server. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 
 ### Fixed

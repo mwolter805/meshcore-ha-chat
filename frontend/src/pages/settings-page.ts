@@ -16,6 +16,7 @@ import '../components/node-summary';
 import { attachDialogA11y } from '../utils/dialog-a11y';
 import type { CompanionDeviceDescriptor } from '../components/node-summary';
 import { panelStyles } from '../styles';
+import { firmwareNoticeStyles, renderFirmwareNotice } from '../firmware-notice';
 import { loadMeshcoreEntityRegistry, type EntityInfo } from '../utils/classify-entity';
 
 interface ConfirmAction {
@@ -185,6 +186,7 @@ export class SettingsPage extends LitElement {
 
   static styles = [
     panelStyles,
+    firmwareNoticeStyles,
     css`
       :host {
         display: block;
@@ -973,6 +975,8 @@ export class SettingsPage extends LitElement {
             </div>
           </div>
         </div>
+
+        ${renderFirmwareNotice(this.hass, d.firmware_update_entity_id, 'companion radio')}
 
         ${entities.length > 0
           ? html`
