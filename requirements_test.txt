@@ -1,6 +1,5 @@
-# Pinned test dependencies for meshcore-ha-chat (Phase 4 of HA Quality
-# Remediation). Install into a Python 3.14 virtualenv (matching the
-# Python version in the deployed HA Docker image):
+# Test dependencies for meshcore-ha-chat. Install into a Python 3.14
+# virtualenv (matching the Python version in the deployed HA Docker image):
 #
 #   uv venv --python 3.14 .venv
 #   uv pip install -r requirements_test.txt
@@ -8,6 +7,8 @@
 #
 # pytest-homeassistant-custom-component pulls Home Assistant core as a
 # transitive dep, so this single line gets the entire HA test surface
-# (hass fixture, MockConfigEntry, registry fakes, etc.).
+# (hass fixture, MockConfigEntry, registry fakes, etc.). Each release of it
+# pins one Home Assistant version, so naming its version here fixes the
+# Home Assistant the tests run against. Dependabot proposes newer versions.
 
-pytest-homeassistant-custom-component
+pytest-homeassistant-custom-component==0.13.375
