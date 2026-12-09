@@ -33,9 +33,13 @@ from .const import (
     CONF_NAME_UPSTREAM,
     DOMAIN,
     ENTITY_DOMAIN_BINARY_SENSOR,
+    EVENT_MESHCORE_DELIVERY_UPDATE,
+    EVENT_MESHCORE_MESSAGE,
+    EVENT_MESHCORE_MESSAGE_SEND_FAILED,
     MESHCORE_DOMAIN,
 )
 from .message_store import MessageStore
+from .unread_tracking import EVENT_UNREAD_UPDATED
 from .utils import entry_flood_scopes, format_entity_id, sanitize_name
 
 _LOGGER = logging.getLogger(__name__)
@@ -471,6 +475,9 @@ def async_register_ws_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_get_stored_message_count)
     websocket_api.async_register_command(hass, ws_search_stored_messages)
     websocket_api.async_register_command(hass, ws_get_messages_around)
+
+    # Live event relay for every signed-in user
+    websocket_api.async_register_command(hass, ws_subscribe_events)
 
     _LOGGER.debug("Registered MeshCore Chat WebSocket API commands")
 
@@ -3505,3 +3512,160 @@ async def ws_get_messages_around(
             "anchor_found": anchor_found,
         },
     )
+
+
+# ─── meshcore_chat/subscribe_events ──────────────────────────────────
+# Live event relay. Home Assistant lets only administrators subscribe to
+# `meshcore_*` events through its own `subscribe_events` command, so a
+# panel opened by anyone else could not receive new messages, delivery
+# updates or send failures. This command forwards a fixed list of those
+# events to every signed-in user. Each forwarded event carries only the
+# fields listed here. The message fields are the ones the panel reads,
+# and Chat's open read commands (`get_stored_messages`,
+# `get_messages_around`, `search_stored_messages`) already return the
+# same stored message content to any user.
+#
+# Per-user entity permissions are not checked, which matches those open
+# commands.
+
+_RELAY_EVENT_FIELDS: dict[str, frozenset[str]] = {
+    EVENT_MESHCORE_MESSAGE: frozenset(
+        {
+            "id",
+            "message_id",
+            "send_id",
+            "entry_id",
+            "entity_id",
+            "sender_name",
+            "sender",
+            "pubkey_prefix",
+            "message",
+            "text",
+            "author",
+            "signature",
+            "outgoing",
+            "timestamp",
+            "message_type",
+            "ack_received",
+            "repeater_count",
+            "rx_log_data",
+            "repeats_observable",
+            "collecting",
+        }
+    ),
+    EVENT_MESHCORE_DELIVERY_UPDATE: frozenset(
+        {
+            "entry_id",
+            "entity_id",
+            "send_id",
+            "sender_name",
+            "message",
+            "timestamp",
+            "delivery_status",
+            "status",
+            "repeater_count",
+            "ack_received",
+            "round_trip_ms",
+            "progressive",
+            "rx_log_data",
+            "repeats_observable",
+            "collecting",
+        }
+    ),
+    # `detail` is handled separately in `_relay_event_data`.
+    EVENT_MESHCORE_MESSAGE_SEND_FAILED: frozenset(
+        {
+            "reason",
+            "message_type",
+            "timestamp",
+            "entry_id",
+            "target",
+            "channel_idx",
+        }
+    ),
+    EVENT_UNREAD_UPDATED: frozenset({"entity_id", "unread_count"}),
+    f"{MESHCORE_DOMAIN}_channels_updated": frozenset({"entry_id", "channel_idx"}),
+    f"{MESHCORE_DOMAIN}_channel_removed": frozenset({"entry_id", "channel_idx"}),
+}
+
+_RELAY_REJECTED_DETAIL_MAX = 80
+
+
+def _relay_event_data(
+    event_type: str, data: dict, is_admin: bool
+) -> dict:
+    """Return the whitelisted fields of one event for the relay."""
+    allowed = _RELAY_EVENT_FIELDS[event_type]
+    out = {key: value for key, value in data.items() if key in allowed}
+    if event_type == EVENT_MESHCORE_MESSAGE_SEND_FAILED:
+        detail = data.get("detail")
+        if isinstance(detail, str):
+            reason = data.get("reason")
+            if reason == "send_failed":
+                # Raw error text: administrators only (shown in the
+                # browser console, never in the bubble).
+                if is_admin:
+                    out["detail"] = detail
+            elif (
+                reason == "rejected"
+                and len(detail) <= _RELAY_REJECTED_DETAIL_MAX
+                and detail.isprintable()
+            ):
+                out["detail"] = detail
+    return out
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "meshcore_chat/subscribe_events",
+        vol.Required("events"): vol.All(
+            [vol.In(sorted(_RELAY_EVENT_FIELDS))], vol.Length(min=1)
+        ),
+        vol.Optional("entry_id"): str,
+        vol.Optional("entity_id"): str,
+    }
+)
+@callback
+def ws_subscribe_events(hass, connection, msg):
+    """Forward a fixed list of events to any signed-in user.
+
+    Read-only. `entry_id` and `entity_id` are optional filters: when
+    given, an event that names a different entry or conversation is
+    dropped. An unknown `entry_id` is not an error; it simply matches
+    nothing. The result is sent before any event.
+    """
+    want_entry = msg.get("entry_id")
+    want_entity = msg.get("entity_id")
+    is_admin = bool(connection.user and connection.user.is_admin)
+    unsubs: list = []
+
+    def _make_listener(event_type: str):
+        @callback
+        def _forward(event) -> None:
+            data = event.data
+            event_entry = data.get("entry_id")
+            if want_entry and event_entry and event_entry != want_entry:
+                return
+            event_entity = data.get("entity_id")
+            if want_entity and event_entity and event_entity != want_entity:
+                return
+            connection.send_message(
+                websocket_api.event_message(
+                    msg["id"],
+                    {
+                        "event_type": event_type,
+                        "data": _relay_event_data(event_type, data, is_admin),
+                    },
+                )
+            )
+
+        return _forward
+
+    def _unsubscribe() -> None:
+        while unsubs:
+            unsubs.pop()()
+
+    connection.subscriptions[msg["id"]] = _unsubscribe
+    connection.send_result(msg["id"])
+    for event_type in dict.fromkeys(msg["events"]):
+        unsubs.append(hass.bus.async_listen(event_type, _make_listener(event_type)))
