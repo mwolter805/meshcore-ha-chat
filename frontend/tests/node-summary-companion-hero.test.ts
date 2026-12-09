@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-// Phase 2 of the Companion Self-Diagnostic Sensors proposal: the Settings-tab
+// With the companion's self-diagnostic sensors, the Settings-tab
 // companion card renders the same rich hero a managed repeater gets, sourced
 // from the companion's self-diagnostic entities, and degrades to the prior
 // minimal hero when those entities are absent (Self Diagnostics disabled

@@ -10,11 +10,9 @@ import type {
   StoredMessage,
 } from '../src/types';
 
-// Phase 3 plumbing tests for MessageStore (Change 7).
+// Plumbing tests for MessageStore's last-read anchor support.
 //
-// Covers the five vitest cases called out in `Proposed - Last-Read Anchor
-// and Read-Receipt Refinement for Chat Panel.md` §Testing "Automated —
-// frontend":
+// Covers five cases:
 //
 //   1. switchEntity with anchor calls getMessagesAround — verifies WS
 //      payload + message hydration + has_more flag wiring.
@@ -24,10 +22,10 @@ import type {
 //      verification.
 //   4. realtime event counter discipline — increments while away,
 //      doesn't while at-bottom + !hasNewerMessages, but DOES while
-//      at-bottom + hasNewerMessages (R5c partial-buffer carve-out).
+//      at-bottom + hasNewerMessages (partial-buffer carve-out).
 //   5. resetNewMessagesCounter zeros the counter and notifies.
 //
-// Plus one bonus pair on `setUserAtBottom`'s R5c reset path (counter
+// Plus one bonus pair on `setUserAtBottom`'s reset path (counter
 // clears on away→at-bottom transition only when caught up).
 //
 // Tests run in the `node` env (no DOM needed). Vitest's default config
@@ -241,7 +239,7 @@ it.each(['radio', 'conversation'] as const)('does not carry a rejected identity 
   expect(store.messages[0].deliveryStatus?.status).toBe('delivered');
 });
 
-describe('MessageStore Phase 3 — switchEntity with anchor', () => {
+describe('MessageStore — switchEntity with anchor', () => {
   it('routes through meshcore_chat/get_messages_around and hydrates messages', async () => {
     const calls: Record<string, unknown>[] = [];
     const hass = makeMockHass({
@@ -268,7 +266,7 @@ describe('MessageStore Phase 3 — switchEntity with anchor', () => {
 
     await store.switchEntity('binary_sensor.x', 'id-2');
 
-    // 1. Verify the new endpoint was called with the keyed payload from Change 6
+    // 1. Verify the new endpoint was called with the keyed payload
     const around = calls.find(
       (c) => c.type === 'meshcore_chat/get_messages_around',
     );
@@ -290,9 +288,8 @@ describe('MessageStore Phase 3 — switchEntity with anchor', () => {
     expect(store.messages[1].sender).toBe('Bob');
     expect(store.messages[1].text).toBe('anchor');
 
-    // 4. has_more flags wired from response (proposal Phase 2 caveat
-    //    spelled out: BOTH directions must seed for Phase 4 lazy-load
-    //    triggers to fire correctly).
+    // 4. has_more flags wired from response (BOTH directions must
+    //    seed for the lazy-load triggers to fire correctly).
     expect(store.hasOlderMessages).toBe(true);
     expect(store.hasNewerMessages).toBe(true);
   });
@@ -326,7 +323,7 @@ describe('MessageStore Phase 3 — switchEntity with anchor', () => {
   });
 });
 
-describe('MessageStore Phase 3 — loadNewerMessages', () => {
+describe('MessageStore — loadNewerMessages', () => {
   it('appends after-cursor batches and flips hasNewerMessages when has_more goes false', async () => {
     const responses: Array<Record<string, unknown>> = [
       // [0] anchor open: 1 message, has_more_after=true
@@ -415,7 +412,7 @@ describe('MessageStore Phase 3 — loadNewerMessages', () => {
   });
 });
 
-describe('MessageStore Phase 3 — _pollFetch guard', () => {
+describe('MessageStore — _pollFetch guard', () => {
   it('is a no-op while hasNewerMessages is true', async () => {
     const calls: Record<string, unknown>[] = [];
     const hass = makeMockHass({
@@ -463,7 +460,7 @@ describe('MessageStore Phase 3 — _pollFetch guard', () => {
   });
 });
 
-describe('MessageStore Phase 3 — _handleRealtimeMessage counter discipline', () => {
+describe('MessageStore — _handleRealtimeMessage counter discipline', () => {
   // A bare-bones store fixture that side-steps switchEntity so we can
   // exercise _handleRealtimeMessage in isolation without spinning up
   // polling/subscription side effects. Setting _entityId directly is a
@@ -504,8 +501,8 @@ describe('MessageStore Phase 3 — _handleRealtimeMessage counter discipline', (
     expect(store.newMessagesWhileAway).toBe(0);
   });
 
-  it('DOES increment when user is at-bottom but hasNewerMessages is true (R5c)', () => {
-    // R5c carve-out: being at the bottom of a partial buffer with
+  it('DOES increment when user is at-bottom but hasNewerMessages is true (partial buffer)', () => {
+    // Partial-buffer carve-out: being at the bottom of a partial buffer with
     // unloaded newer messages on disk is *not* the same as being
     // caught up. The indicator should still tick on incoming arrivals
     // until loadNewerMessages flips _hasNewerMessages false.
@@ -528,7 +525,7 @@ describe('MessageStore Phase 3 — _handleRealtimeMessage counter discipline', (
   });
 });
 
-describe('MessageStore Phase 3 — resetNewMessagesCounter', () => {
+describe('MessageStore — resetNewMessagesCounter', () => {
   it('zeros the counter and notifies', () => {
     const store = track(new MessageStore(makeConfig()));
     let notified = 0;
@@ -548,7 +545,7 @@ describe('MessageStore Phase 3 — resetNewMessagesCounter', () => {
   });
 });
 
-describe('MessageStore Phase 3 — setUserAtBottom R5c reset', () => {
+describe('MessageStore — setUserAtBottom reset', () => {
   it('clears the counter on transition to at-bottom when caught up', () => {
     const store = track(new MessageStore(makeConfig()));
     let notified = 0;

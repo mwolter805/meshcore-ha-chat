@@ -151,12 +151,12 @@ These are the same as meshcore-ha v3.0.5 itself requires.
 
 ### Refactored
 
-- **UnreadController architecture (Phases 2-4).** The frontend's unread
+- **UnreadController architecture.** The frontend's unread
   state is now consolidated in a single panel-owned `UnreadController`.
-  Phase 2 introduces the controller and migrates the badge data
-  subscription. Phase 3 moves the per-conversation read-progress state
+  It introduces the controller and migrates the badge data
+  subscription, moves the per-conversation read-progress state
   machine into the controller (anchor, grace window, post-switch timer,
-  dedup guard). Phase 4 centralizes the "↓ N new" pill label and the
+  dedup guard), and centralizes the "↓ N new" pill label and the
   `cursorAtTail` query.
 
 ### CI

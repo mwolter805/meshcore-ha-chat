@@ -1,8 +1,7 @@
 """Unit tests for ``custom_components.meshcore_chat.unread_tracking``.
 
-Originally Phase 1 of `Last-Read Anchor and Read-Receipt Refinement
-for Chat Panel`. Updated 2026-05-08 for Phase 1 of `Cursor-Derived
-Unread Count and Mark-Read Gate Fix`, which removed the in-memory
+Written with the last-read anchor. Updated 2026-05-08 for the
+cursor-derived unread count, which removed the in-memory
 ``_unread`` counter and folded ``set_last_read`` into ``mark_read``.
 
 Coverage:
@@ -19,7 +18,7 @@ Coverage:
    (locked decision 2026-05-04: a config-entry reload should not wipe
    the user's read positions).
 5. ``_flush()`` drains any pending debounced write, used by
-   ``async_unload_entry`` to cover R6 (HA shutdown mid-debounce).
+   ``async_unload_entry`` to cover HA shutdown mid-debounce.
 
 PHACC's ``hass_storage`` fixture intercepts ``Store`` reads/writes so
 no temporary directory is needed; ``hass_storage[KEY]["data"]`` is the
@@ -140,9 +139,8 @@ async def test_mark_read_fires_unread_event(
 
     The panel listens on this event to clear the badge immediately
     rather than waiting for the next ``ws_get_unread_counts`` round-
-    trip. Phase 1 of `Cursor-Derived Unread Count and Mark-Read Gate
-    Fix` removed the prior pre-check on the in-memory counter — the
-    event now fires on every call (the count is always 0 by
+    trip. The cursor-derived unread count removed the prior pre-check
+    on the in-memory counter — the event now fires on every call (the count is always 0 by
     derivation, since the cursor just advanced to the latest message).
     """
     events = _capture_unread_events(hass)
@@ -184,16 +182,16 @@ async def test_mark_read_with_none_message_does_not_advance_cursor(
     assert all(e["unread_count"] == 0 for e in events)
 
 
-# ─── clear() is a no-op (Change 1 locked decision) ─────────────────────
+# ─── clear() is a no-op (locked decision) ──────────────────────────────
 
 
 async def test_clear_preserves_last_read(tracker: UnreadTracker) -> None:
     """``clear()`` preserves cursors.
 
-    Locked 2026-05-04 per Change 1: a config-entry reload (which calls
+    Locked 2026-05-04: a config-entry reload (which calls
     clear() via async_unload_entry's last-entry branch) must not wipe
-    the user's read positions. Phase 1 of `Cursor-Derived Unread
-    Count and Mark-Read Gate Fix` removed the in-memory ``_unread``
+    the user's read positions. The cursor-derived unread count
+    removed the in-memory ``_unread``
     counter, so ``clear()`` is now a structural no-op kept only for
     callsite compatibility.
     """
@@ -213,7 +211,7 @@ async def test_clear_preserves_last_read(tracker: UnreadTracker) -> None:
     }
 
 
-# ─── _flush drains pending writes (R6 mitigation) ──────────────────────
+# ─── _flush drains pending writes (shutdown mid-debounce) ──────────────
 
 
 async def test_async_unload_flushes(
@@ -224,7 +222,7 @@ async def test_async_unload_flushes(
     Simulates the ``async_unload_entry`` path: a ``mark_read``
     schedules a 2 s debounce, HA begins shutting down before the timer
     fires, and the unload path calls ``_flush()`` to drain. Without
-    this, R6 (HA shutdown loses the snapshot) would bite.
+    this, an HA shutdown would lose the snapshot.
     """
     t = UnreadTracker(hass, ENTRY_ID)
     await t.async_load()
@@ -257,7 +255,7 @@ async def test_async_unload_flushes(
 async def test_async_load_handles_missing_store(hass: HomeAssistant) -> None:
     """Fresh installs (no stored file) yield an empty ``_last_read``.
 
-    Covers R5 — Store.async_load returns None for missing data. The
+    Store.async_load returns None for missing data. The
     tracker must initialise to ``{}`` rather than carrying None
     through the lookup paths.
     """
@@ -268,10 +266,10 @@ async def test_async_load_handles_missing_store(hass: HomeAssistant) -> None:
 
 
 async def test_debounce_constant_matches_expected(hass: HomeAssistant) -> None:
-    """Pin the debounce constant at 2000 ms (proposal locked value).
+    """Pin the debounce constant at 2000 ms (locked value).
 
     Guards against an accidental tuning that would silently change the
-    R6 worst-case loss window.
+    worst-case loss window on an HA shutdown.
     """
     assert LAST_READ_SAVE_DEBOUNCE_MS == 2000
 

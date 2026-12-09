@@ -1,6 +1,6 @@
 """Unit tests for ``custom_components.meshcore_chat.message_store``.
 
-Phase 4B of the HA Quality + Best Practices Remediation. Covers the
+Covers the
 behavioral guarantees of the MessageStore class plus the module-level
 ``_backfill_messages`` migration helper:
 
@@ -272,12 +272,11 @@ async def test_store_message_sorts_by_timestamp(
 ) -> None:
     """Messages stored out of order land in chronological position.
 
-    Drift fix (Change 0 of "Last-Read Anchor and Read-Receipt
-    Refinement for Chat Panel"). Real-world trigger: a delayed mesh
+    Drift fix. Real-world trigger: a delayed mesh
     event arrives after a more recent event has already been stored.
     Without bisect-insert, ``messages[-1]`` would be the most-recently-
     inserted message rather than the chronologically newest, breaking
-    cursor / lazy-load semantics added in Phases 1+.
+    the read-cursor and lazy-load semantics built on it.
     """
     eid = "binary_sensor.drift"
     await store.store_message(
@@ -300,12 +299,12 @@ async def test_store_message_sorts_by_timestamp(
 async def test_store_message_dedup_uses_chronological_window(
     store: MessageStore,
 ) -> None:
-    """Dedup window is the newest-50-by-timestamp after Change 0.
+    """Dedup window is the newest-50-by-timestamp after the drift fix.
 
-    Verifies R6c from the proposal: ``messages[-50:]`` previously meant
+    ``messages[-50:]`` previously meant
     "the 50 most-recently-inserted records," which could let a duplicate
     of a delayed event slip through if it arrived after a flood of
-    newer events. Post-Change-0, the dedup window is chronological, so
+    newer events. Since the drift fix, the dedup window is chronological, so
     a re-arriving delayed event is still caught.
 
     Sequence: store A (T0), then B (T-1, simulating a delayed event
@@ -340,9 +339,9 @@ async def test_get_messages_returns_newest_after_drift(
 ) -> None:
     """``get_messages(limit=1)`` returns the chronologically newest record.
 
-    Phase 1 cursor snapshotting (``ws_mark_read``) calls
-    ``get_messages(limit=1)`` to find the newest message ID. After
-    Change 0, that contract holds even when events arrive out of
+    Cursor snapshotting (``ws_mark_read``) calls
+    ``get_messages(limit=1)`` to find the newest message ID. Since the
+    drift fix, that contract holds even when events arrive out of
     order: ``messages[-limit:]`` is the newest N by timestamp, not by
     insertion order.
     """
@@ -432,7 +431,7 @@ async def test_ensure_loaded_runs_backfill_on_first_load(
         await s.async_unload()
 
 
-# ─── count_unread_after (Cursor-Derived Unread Count, Phase 1) ─────────
+# ─── count_unread_after (cursor-derived unread count) ──────────────────
 
 
 async def _seed_alpha_beta(store: MessageStore, eid: str) -> None:
@@ -476,7 +475,7 @@ async def test_count_unread_after_returns_zero_when_cursor_at_tail(
 ) -> None:
     """Cursor at the chronologically-newest message → 0 unread.
 
-    R6 in the proposal: an outgoing message stored after a fully-read
+    An outgoing message stored after a fully-read
     state must not bump the badge. m5 is the newest message; counting
     after m5 returns 0 regardless of m5's outgoing status.
     """
@@ -490,7 +489,7 @@ async def test_count_unread_after_orphan_cursor_falls_back_to_all_inbound(
 ) -> None:
     """Cursor not found in store → fallback to all-inbound count.
 
-    R1 in the proposal: matches the divider's anchor-not-found path
+    Matches the divider's anchor-not-found path
     so the badge and the divider stay consistent. A pruned-or-orphaned
     cursor produces the same all-inbound count as a never-read
     conversation; cosmetically the badge inflates after extreme
@@ -509,7 +508,7 @@ async def test_count_unread_after_filters_outgoing(
 
     Pin the ``not m.get('outgoing', False)`` filter — matches the
     legacy in-memory counter's behavior of incrementing only on
-    inbound (R6).
+    inbound.
     """
     eid = "binary_sensor.outgoing"
     # Three outgoing-only messages.

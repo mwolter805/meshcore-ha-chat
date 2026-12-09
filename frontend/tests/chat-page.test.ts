@@ -6,8 +6,8 @@ import { html, render } from 'lit';
 // Mock the api module — chat-page imports sendDirectMessage /
 // sendChannelMessage from '../api', and message-store imports
 // `getMessagesAround` from the same module (mocked here so
-// anchor-based opens don't hit a real network path). As of Phase 3
-// chat-page no longer calls `markConversationRead` directly — the
+// anchor-based opens don't hit a real network path). Since the
+// read-progress machine moved into UnreadController, chat-page no longer calls `markConversationRead` directly — the
 // mark-read WS round-trip is the panel's job, fired via the
 // controller's `requestMarkRead` — but the export is kept in the
 // mock factory since other consumers of '../api' may reference it.
@@ -152,7 +152,7 @@ interface PrivateChatPage {
   _scrollInFlight: boolean;
   _onConversationSelected(): void;
   _onChatScroll(e: Event): void;
-  // Phase 3: still chat-page-owned, but reimplemented as a thin
+  // Still chat-page-owned, but reimplemented as a thin
   // DOM-fact gatherer that delegates the gates to the controller's
   // `onScrollState`. The read-progress machine itself (anchor, grace,
   // deferred timer, dedup, markReadFired) moved into UnreadController
@@ -211,13 +211,13 @@ async function mountChatPage(opts: {
   const lastRead = opts.lastRead ?? {};
   const selectedId = opts.selectedId ?? null;
 
-  // Phase 2: chat-page is fed unread state through the panel-owned
+  // chat-page is fed unread state through the panel-owned
   // `UnreadController` rather than `.unreadCounts` / `.lastRead`
   // props. Construct one, seed it with the test's backend snapshot,
   // and bind it. chat-page mirrors `lastRead` off the controller in
   // `connectedCallback`.
   //
-  // Phase 4: the pill's cursor-at-tail query (`unread.cursorAtTail`)
+  // The pill's cursor-at-tail query (`unread.cursorAtTail`)
   // reads the controller's authoritative `_lastRead` map, not
   // chat-page's mirror — so tests that simulate a cursor position
   // seed it via `page.unread.ingestBackendData({ unread, last_read })`
@@ -258,17 +258,17 @@ afterEach(() => {
 
 // ─── Tests ───────────────────────────────────────────────────────────────
 
-// ─── Phase 3 — chat-page drives the UnreadController ─────────────────────
+// ─── chat-page drives the UnreadController ───────────────────────────────
 //
-// Phase 3 moved the read-progress machine into `UnreadController`.
+// The read-progress machine lives in `UnreadController`.
 // chat-page now owns only the DOM facts (scroll geometry,
 // `_isLastMessageVisible`, the non-temp buffer tail) and feeds them
 // into the controller's gates. These integration tests pin that
-// wiring; the gate logic itself (the R1 grace window, the dedup
+// wiring; the gate logic itself (the grace window, the dedup
 // guard, the deferred post-switch timer, the divider projection,
 // `maybeReanchorOnLateData`) is unit-tested in unread-controller.test.ts
 // — see the commit body's test-to-test mapping.
-describe('Phase 3 — chat-page drives the UnreadController', () => {
+describe('chat-page drives the UnreadController', () => {
   it('selecting a conversation calls beginConversation and does not request mark-read', async () => {
     const page = await mountChatPage({
       conversations: [makeChannel(0)],
@@ -496,8 +496,8 @@ describe('Phase 3 — chat-page drives the UnreadController', () => {
 
 // ─── chat-page — selection lifecycle ─────────────────────────────────────
 //
-// chat-page-owned selection-state behavior that survived Phase 3
-// unchanged (it never touched the moved read-progress fields). The
+// chat-page-owned selection-state behavior that survived the
+// read-progress move unchanged (it never touched the moved read-progress fields). The
 // entry-switch test is rewritten to assert the controller teardown
 // (`endConversation`) rather than the deleted `_markReadFiredForEntity`
 // flag; the never-auto-selects test is verbatim.
@@ -520,8 +520,8 @@ describe('chat-page — selection lifecycle', () => {
     // that contract — only `config` is mutated here; if the child
     // doesn't self-clear, `selectedId` stays at '0' and
     // `_renderChatArea` falls into the "Conversation unavailable"
-    // branch (a stale-selection regression observed during Phase 2
-    // post-deploy testing). Phase 3: the entry-switch branch now
+    // branch (a stale-selection regression observed in post-deploy
+    // testing). The entry-switch branch now
     // also calls `this.unread.endConversation()` to tear down the
     // controller's read-progress state.
     page.config = makeConfig({ entry_id: 'other-entry' });
@@ -533,7 +533,7 @@ describe('chat-page — selection lifecycle', () => {
   });
 
   it('chat-page never auto-selects: empty-state on initial mount, after entry switch, and after channels-updated re-fire', async () => {
-    // Phase 2 / Change 3.1 extension: the auto-select-first-
+    // The auto-select-first-
     // conversation branch was removed entirely. Every entry into
     // the chat tab lands on the empty-state placeholder. This test
     // pins all three code paths that historically fired auto-select:
@@ -542,10 +542,10 @@ describe('chat-page — selection lifecycle', () => {
     //   (3) parent re-firing `_loadDeviceData` after a subscribed
     //       `meshcore_channels_updated` event (config new ref, same
     //       entry_id, conversations new ref).
-    // After Phase 2 none of these fire `selectedId`.
+    // None of these fire `selectedId` any more.
 
     // Path 1: initial mount with conversations populated, no
-    // selection. Pre-Phase-2-extension this would auto-select '0'.
+    // selection. Before the removal this would auto-select '0'.
     const page = await mountChatPage({
       conversations: [makeChannel(0), makeChannel(1)],
     });
@@ -574,7 +574,7 @@ describe('chat-page — selection lifecycle', () => {
   });
 });
 
-describe('Phase 4 — indicator visibility', () => {
+describe('indicator visibility', () => {
   function indicatorVisible(page: ChatPage): boolean {
     return !!page.shadowRoot?.querySelector('.new-messages-indicator');
   }
@@ -617,7 +617,7 @@ describe('Phase 4 — indicator visibility', () => {
     expect(indicatorVisible(page)).toBe(true);
   });
 
-  // Phase 2 follow-up regression: pre-fix, the pill flashed for a
+  // Regression: pre-fix, the pill flashed for a
   // split-second on anchor-open then disappeared because the
   // pill-visibility helper flipped false the moment the anchor-scroll
   // landed the divider at the viewport top. The corrected
@@ -664,10 +664,10 @@ describe('Phase 4 — indicator visibility', () => {
     expect(indicatorVisible(page)).toBe(false);
   });
 
-  // Phase 2 follow-up: label is "↓ latest" (not "↓ unread") when the
+  // Label is "↓ latest" (not "↓ unread") when the
   // user has read everything currently known but is scrolled up. The
-  // divider is preserved through the visit (anchor captured once, per
-  // the proposal), so after mark_read advances the cursor and the
+  // divider is preserved through the visit (anchor captured once,
+  // by design), so after mark_read advances the cursor and the
   // user scrolls back up the divider is still rendered and the last
   // bubble is below the viewport — but nothing is actually unread.
   // Avoids the misleading "↓ unread" label in this state.
@@ -763,7 +763,7 @@ describe('Phase 4 — indicator visibility', () => {
     expect(text).toContain('latest');
   });
 
-  // Phase 2 follow-up: suppress the pill during the conversation-
+  // Suppress the pill during the conversation-
   // switch scroll-into-place window. Between buffer-populated and
   // the rAF-scheduled scroll executing, `scrollTop=0` makes the
   // last bubble appear below viewport — without this gate the pill
@@ -908,11 +908,11 @@ describe('Phase 4 — indicator visibility', () => {
   });
 });
 
-// The Phase 1 divider-projection tests that used to live here moved
+// The original divider-projection tests that used to live here moved
 // into unread-controller.test.ts §"dividerAfterGroupIdx" — they poked
 // the now-deleted `_renderItemsWithDivider` + `_anchorIdAtSelection` /
 // `_unreadCountAtSelection` privates, and the divider logic is now a
-// pure projection on the controller. The Phase 3 send-then-switch
+// pure projection on the controller. The send-then-switch
 // fix is covered there too (the leading-outgoing-skip case).
 
 // ─── Region scope — send threading + header chip ─────────────────────────
