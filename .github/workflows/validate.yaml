@@ -79,6 +79,27 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Check the committed panel matches the build
+        # HACS users install the committed panel file, not a build. Fail
+        # when the fresh build above differs from it, so a forgotten
+        # rebuild cannot merge or sit on main. Pull requests from forks
+        # only get a warning: contributors usually leave the rebuild to
+        # the maintainer, who rebuilds before merging or right after.
+        env:
+          FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          PANEL: custom_components/meshcore_chat/meshcore-chat-panel.js
+        working-directory: .
+        run: |
+          if git diff --quiet -- "$PANEL"; then
+            echo "The built panel matches the committed $PANEL."
+          elif [ "$FROM_FORK" = "true" ]; then
+            echo "::warning file=$PANEL::The built panel differs from the committed file. The maintainer rebuilds it before release."
+          else
+            echo "::error file=$PANEL::The built panel differs from the committed file. Run npm run build in frontend/ and commit the result."
+            git diff --stat -- "$PANEL"
+            exit 1
+          fi
+
   backend:
     # Runs the Python tests. Hassfest, HACS, CodeQL and the frontend job
     # do not run the integration's Python code, so without this job a
