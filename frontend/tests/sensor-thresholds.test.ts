@@ -4,11 +4,10 @@ import {
   type MetricKey,
 } from '../src/utils/sensor-thresholds';
 
-// Per the proposal, evaluateSensor is the single source of truth for the
+// evaluateSensor is the single source of truth for the
 // threshold bands shown in the node-summary card. These tests pin the band
-// boundaries from the proposal §"Threshold table" and the open-question
-// resolutions Q1 (last-seen widened to <2 / 2-4 / >4 h), Q2 (hop ≤6 / 7-15
-// / ≥16), Q3 (battery voltage NOT a metric key), Q9 (dup <5 / 5-10 / >10).
+// boundaries, including last-seen (<2 / 2-4 / >4 h), hops (≤6 / 7-15
+// / ≥16), battery voltage (NOT a metric key) and duplicates (<5 / 5-10 / >10).
 //
 // fillPct is checked at the band-boundary cases only — the exact mapping is
 // implementation detail and the bar visually clamps anyway.

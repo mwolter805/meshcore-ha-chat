@@ -1,6 +1,7 @@
 {
   "domain": "meshcore_chat",
   "name": "MeshCore Chat",
+  "categories": ["messaging_notifications.chat_apps"],
   "codeowners": ["@mwolter805"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "websocket_api", "meshcore"],

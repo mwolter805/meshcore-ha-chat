@@ -8,10 +8,10 @@ import type { RenderItem } from '../src/types';
 //
 // The two pre-refactor badge-lookup implementations, copied verbatim
 // from `conversation-list._getUnreadCount` and
-// `chat-page._getUnreadCountForSelected` as of commit 59eaaa3. Phase 2
-// unifies them into `UnreadController.badgeCount`; these references
-// pin the equivalence — `badgeCount` must match both on a shared
-// fixture (Risk 2 / Risk 8, proposal §"Verification pass" #8).
+// `chat-page._getUnreadCountForSelected` before the refactor. The
+// controller unifies them into `UnreadController.badgeCount`; these
+// references pin the equivalence — `badgeCount` must match both on a
+// shared fixture.
 
 function oldConvListGetUnreadCount(
   unreadCounts: Record<string, number>,
@@ -306,16 +306,16 @@ describe('UnreadController — mark-read-requested plumbing', () => {
   });
 });
 
-// ─── Phase 3: the read-progress machine ──────────────────────────────────
+// ─── The read-progress machine ───────────────────────────────────────────
 //
 // These exercise the per-conversation read-progress machine that
-// Phase 3 moved out of chat-page: the anchor, the R1 grace window, the
+// moved out of chat-page: the anchor, the grace window, the
 // deferred post-switch timer, the mark-read dedup guard, the
 // `markReadFired` lifecycle, the late-arriving re-anchor, and the
 // `dividerAfterGroupIdx` projection. Behavioral coverage is the
 // contract — each test asserts the same observable outcome as the
 // chat-page test it replaces (see the commit body's test-to-test
-// mapping). All Phase-3 blocks run under fake timers: `beginConversation`
+// mapping). All read-progress blocks run under fake timers: `beginConversation`
 // arms a 1000 ms `setTimeout`, and a fake clock keeps the grace-window
 // assertions deterministic (vitest fakes `Date.now()` alongside
 // `setTimeout`).
@@ -461,7 +461,7 @@ describe('UnreadController — onScrollState mark-read gates', () => {
     return { c, handler };
   }
 
-  it('suppresses the first auto-mark-read inside the R1 grace window', () => {
+  it('suppresses the first auto-mark-read inside the grace window', () => {
     const { c, handler } = setup();
     const fired = c.onScrollState({
       entityId: E,
@@ -603,7 +603,7 @@ describe('UnreadController — onPillJump', () => {
     vi.useRealTimers();
   });
 
-  it('fires immediately, bypassing the R1 grace window', () => {
+  it('fires immediately, bypassing the grace window', () => {
     const c = new UnreadController();
     const handler = vi.fn();
     c.onMarkReadRequested(handler);
@@ -769,10 +769,10 @@ describe('UnreadController — maybeReanchorOnLateData', () => {
 
 // ─── dividerAfterGroupIdx ────────────────────────────────────────────────
 //
-// Subsumes the four Phase-1 divider-projection tests (which used to
+// Subsumes the four original divider-projection tests (which used to
 // live in chat-page.test.ts against the now-deleted
 // `_renderItemsWithDivider` + `_anchorIdAtSelection` privates) and
-// adds the cross-entry send-then-switch case Phase 3 folded in.
+// adds the cross-entry send-then-switch case folded in with the move.
 
 describe('UnreadController — dividerAfterGroupIdx', () => {
   beforeEach(() => {
@@ -805,7 +805,7 @@ describe('UnreadController — dividerAfterGroupIdx', () => {
     ).toBeNull();
   });
 
-  it('only an outgoing group after the anchor → no divider (Phase 1 reported bug)', () => {
+  it('only an outgoing group after the anchor → no divider (reported bug)', () => {
     const c = withAnchor('anchor');
     expect(
       c.dividerAfterGroupIdx([
@@ -907,15 +907,15 @@ describe('UnreadController — dividerAfterGroupIdx', () => {
   });
 });
 
-// ─── Phase 4: the pill's data needs ──────────────────────────────────────
+// ─── The pill's data needs ───────────────────────────────────────────────
 //
 // `cursorAtTail` and the pure `pillLabel` helper. The pill itself
 // (`_renderNewMessagesIndicator`) stays in chat-page — it depends on
 // chat-page render state (`_pendingScroll` / `_scrollInFlight`) and a
 // DOM probe (`_hasContentBelowViewport`) — so the chat-page pill
-// matrix in chat-page.test.ts §"Phase 4 — indicator visibility" still
+// matrix in chat-page.test.ts §"indicator visibility" still
 // pins the end-to-end render. These unit tests pin the two pieces
-// Phase 4 moved into the controller.
+// that moved into the controller.
 
 describe('UnreadController — cursorAtTail', () => {
   it('returns false when entityId is null', () => {

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import '../src/meshcore-chat-panel';
 
-// Phase 1 of the runtime-removal-detection proposal sharpens the
+// The runtime-removal detection sharpens the
 // panel's empty-state copy: when the discovery path returns zero
 // devices (meaning the upstream meshcore integration is most likely
 // missing or unconfigured), the panel points the user at the Repairs
@@ -44,7 +44,7 @@ async function mountPanelWithError(error: string) {
   return panel;
 }
 
-describe('meshcore-chat-panel empty-state copy (Phase 1)', () => {
+describe('meshcore-chat-panel empty-state copy', () => {
   it('renders Repairs + Devices&Services links when error is "No MeshCore devices found"', async () => {
     const panel = await mountPanelWithError('No MeshCore devices found');
     const root = panel.shadowRoot;

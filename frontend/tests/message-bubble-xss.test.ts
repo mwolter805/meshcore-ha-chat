@@ -5,7 +5,8 @@ import { html, render } from 'lit';
 import '../src/components/message-bubble';
 import type { ChatMessage, MessageGroup } from '../src/types';
 
-// Regression coverage for F01 (pre-public-release audit, 2026-05-01).
+// Regression coverage for mention rendering: peer-supplied text must never
+// become live HTML.
 //
 // Before the fix, _renderTextWithMentions handed peer-supplied message
 // text to unsafeHTML — any peer on a meshcore channel could deliver a
@@ -36,7 +37,7 @@ function makeGroup(text: string, mentions: string[]): MessageGroup {
   };
 }
 
-describe('message-bubble XSS regression (F01)', () => {
+describe('message-bubble XSS regression', () => {
   it('renders <script> tags from message text as inert text', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
