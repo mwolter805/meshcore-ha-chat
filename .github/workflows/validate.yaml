@@ -25,7 +25,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run hassfest
-        # Pinned to 2026-11-23 HEAD on home-assistant/actions/master.
+        # Pinned to 2026-11-23 HEAD on home-assistant/actions/master. The
+        # pin fixes only the action's wrapper: it runs the latest
+        # ghcr.io/home-assistant/hassfest image, so hassfest's checks can
+        # change between runs without a pin bump.
         # Bump on a quarterly cadence to take security and behaviour
         # fixes; verify with a full validate.yaml run after each bump.
         uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235
@@ -39,7 +42,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run HACS validation
-        # Pinned to 2026-01-26 HEAD on hacs/action/main.
+        # Pinned to 2026-01-26 HEAD on hacs/action/main. The pin fixes
+        # only the action's wrapper: it runs the image
+        # ghcr.io/hacs/action:main, which HACS updates on its own, so
+        # HACS's checks can change between runs without a pin bump.
         # Bump on a quarterly cadence to take security and behaviour
         # fixes; verify with a full validate.yaml run after each bump.
         uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
