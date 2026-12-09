@@ -577,9 +577,12 @@ class MessageStore:
                     continue
                 if to_date and ts > to_date:
                     continue
-                if query_lc in (m.get("text", "") or "").lower() or query_lc in (
-                    m.get("sender", "") or ""
-                ).lower():
+                if (
+                    query_lc in (m.get("text", "") or "").lower()
+                    or query_lc in (m.get("sender", "") or "").lower()
+                    # A room server post's writer (absent on other messages).
+                    or query_lc in (m.get("author") or "").lower()
+                ):
                     results.append({**m, "entity_id": eid})
                     if len(results) >= limit:
                         return results

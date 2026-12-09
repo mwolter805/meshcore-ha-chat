@@ -869,6 +869,34 @@ async def test_search_matches_text_and_sender(store: MessageStore) -> None:
     assert all(h["entity_id"] == "binary_sensor.alpha" for h in hits)
 
 
+async def test_search_matches_a_room_post_writer(store: MessageStore) -> None:
+    """A room server post is found by its writer's name, not only the room's."""
+    await store.store_message(
+        "binary_sensor.room",
+        {
+            "id": "1",
+            "timestamp": "2026-12-08T10:00:00",
+            "sender": "Hilltop Room",
+            "text": "Anyone seen the new repeater?",
+            "author": "Dana",
+            "signature": "a1b2c3d4",
+        },
+    )
+    await store.store_message(
+        "binary_sensor.room",
+        {
+            "id": "2",
+            "timestamp": "2026-12-08T10:05:00",
+            "sender": "Hilltop Room",
+            "text": "no writer known",
+            "author": None,
+            "signature": "ffeeddcc",
+        },
+    )
+    assert {h["id"] for h in await store.search("dana")} == {"1"}
+    assert {h["id"] for h in await store.search("hilltop")} == {"1", "2"}
+
+
 async def test_search_honors_date_range(store: MessageStore) -> None:
     """from_date/to_date bounds exclude messages outside the window."""
     await store.store_message(

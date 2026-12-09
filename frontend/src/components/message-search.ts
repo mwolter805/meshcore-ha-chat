@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { HomeAssistant } from '../types';
 import { type SearchResult } from '../api';
 import { attachDialogA11y } from '../utils/dialog-a11y';
+import { resolveMessageAuthor } from '../chat/message-parser';
 
 /**
  * Message search component — queries the persistent message store via
@@ -304,7 +305,7 @@ export class MessageSearch extends LitElement {
     return html`
       <div class="result-item" @click=${() => this._onResultClick(result)}>
         <div class="result-meta">
-          <span class="result-sender">${result.sender}</span>
+          <span class="result-sender">${resolveMessageAuthor(result)}</span>
           <span class="result-conversation">${result.conversation_name}</span>
           <span>${dateStr} ${timeStr}</span>
         </div>
