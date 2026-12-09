@@ -1,4 +1,5 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, nothing } from 'lit';
+import { anyFirmwareUpdate } from './firmware-notice';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { HomeAssistant, PanelConfig, Contact, Channel, MeshCoreDevice } from './types';
 import type { TraceResult } from './api';
@@ -482,6 +483,16 @@ export class MeshCorePanel extends LitElement {
         border-bottom-color: var(--primary-color, #03a9f4);
       }
 
+      .tab-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-left: 6px;
+        border-radius: 50%;
+        background: var(--warning-color, #ff9800);
+        vertical-align: middle;
+      }
+
       .page-container {
         flex: 1;
         overflow: hidden;
@@ -611,6 +622,10 @@ export class MeshCorePanel extends LitElement {
     this._teardownSubscriptions();
 
     if (!this.hass?.connection?.subscribeEvents) return;
+    // A subscribe call resolves later. If the panel was torn down (or set up
+    // again) in the meantime, its handle belongs to a past generation and is
+    // released at once instead of being kept (see `_keepSubscription`).
+    const generation = this._subscriptionGeneration;
 
     this.hass.connection.subscribeEvents(
       (event: any) => {
@@ -619,9 +634,7 @@ export class MeshCorePanel extends LitElement {
         }
       },
       'meshcore_channels_updated'
-    ).then(unsubscribe => {
-      this._unsubscribeList.push(unsubscribe);
-    });
+    ).then(unsubscribe => this._keepSubscription(unsubscribe, generation));
 
     this.hass.connection.subscribeEvents(
       (event: any) => {
@@ -630,9 +643,7 @@ export class MeshCorePanel extends LitElement {
         }
       },
       'meshcore_channel_removed'
-    ).then(unsubscribe => {
-      this._unsubscribeList.push(unsubscribe);
-    });
+    ).then(unsubscribe => this._keepSubscription(unsubscribe, generation));
 
     this.hass.connection.subscribeEvents(
       (event: { data?: { entity_id?: string } }) => {
@@ -643,15 +654,49 @@ export class MeshCorePanel extends LitElement {
         this._loadUnreadCounts();
       },
       'meshcore_unread_updated'
-    ).then(unsubscribe => {
-      this._unsubscribeList.push(unsubscribe);
+    ).then(unsubscribe => this._keepSubscription(unsubscribe, generation));
+
+    // The parent creates its firmware update entities lazily: after it is
+    // upgraded to 3.0.5 or later, or when a repeater is tracked. A new
+    // `update.*` registry entry is the signal to re-read the entity ids, so
+    // the banner and dots appear without a page reload. Debounced because
+    // several entities can be created together.
+    this.hass.connection.subscribeEvents(
+      (event: { data?: { action?: string; entity_id?: string } }) => {
+        if (event.data?.action === 'create' && event.data.entity_id?.startsWith('update.')) {
+          if (this._firmwareRefreshTimer !== undefined) clearTimeout(this._firmwareRefreshTimer);
+          this._firmwareRefreshTimer = setTimeout(() => {
+            this._firmwareRefreshTimer = undefined;
+            void this._refreshFirmwareEntityIds(true);
+          }, 500);
+        }
+      },
+      'entity_registry_updated'
+    ).then(unsubscribe => this._keepSubscription(unsubscribe, generation)).catch(() => {
+      // Not allowed or unavailable: the tab-change refresh still applies.
     });
+  }
+
+  /** Bumped on every teardown; a subscribe result from an older value is stale. */
+  private _subscriptionGeneration = 0;
+
+  private _keepSubscription(unsubscribe: () => void, generation: number) {
+    if (generation === this._subscriptionGeneration) {
+      this._unsubscribeList.push(unsubscribe);
+    } else {
+      try { unsubscribe(); } catch (_) { /* connection may already be dead */ }
+    }
   }
 
   /**
    * Tear down all active WebSocket event subscriptions.
    */
   private _teardownSubscriptions() {
+    this._subscriptionGeneration++;
+    if (this._firmwareRefreshTimer !== undefined) {
+      clearTimeout(this._firmwareRefreshTimer);
+      this._firmwareRefreshTimer = undefined;
+    }
     if (this._unsubscribeList.length > 0) {
       this._unsubscribeList.forEach(unsub => {
         try { unsub(); } catch (_) { /* connection may already be dead */ }
@@ -665,10 +710,59 @@ export class MeshCorePanel extends LitElement {
       // hass wasn't available in connectedCallback, try loading now
       this._loadData();
     }
+    // A repeater tracked, or a parent update entity created, after the panel
+    // opened is not in the ids fetched at load. Re-read them when the user
+    // changes tab (one light call, no polling) so the tab dots catch up
+    // without a page reload.
+    if (changedProperties.has('_activeTab') && changedProperties.get('_activeTab') !== undefined) {
+      void this._refreshFirmwareEntityIds();
+    }
+  }
+
+  // Debounce timer for the registry-event refresh, and a counter the open
+  // Devices page watches so it re-reads its own repeater list too.
+  private _firmwareRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  @state() private _firmwareRefreshToken = 0;
+
+  private async _refreshFirmwareEntityIds(refreshDevicesPage = false) {
+    if (!this.hass) return;
+    const fresh = await getDevices(this.hass);
+    if (fresh.length === 0) return; // a failed call also returns []; keep what we have
+    const byEntry = new Map(fresh.map((d) => [d.entry_id, d]));
+    this._devices = this._devices.map((d) => {
+      const f = byEntry.get(d.entry_id);
+      return f
+        ? {
+            ...d,
+            firmware_update_entity_id: f.firmware_update_entity_id,
+            repeater_firmware_update_entity_ids: f.repeater_firmware_update_entity_ids,
+          }
+        : d;
+    });
+    if (refreshDevicesPage) this._firmwareRefreshToken++;
   }
 
   private get _selectedDevice(): MeshCoreDevice | undefined {
     return this._devices.find((d) => d.entry_id === this._selectedEntryId);
+  }
+
+  // A tab's dot shows exactly when opening that tab would show a firmware
+  // banner. Both tabs show only the selected radio, so another radio's update
+  // never lights a dot. The entity ids arrive with `get_devices`, so no tab
+  // has to be opened first; the states are read live from `hass`.
+  private get _settingsTabHasFirmwareUpdate(): boolean {
+    return anyFirmwareUpdate(this.hass, [this._selectedDevice?.firmware_update_entity_id]);
+  }
+
+  private get _devicesTabHasFirmwareUpdate(): boolean {
+    return anyFirmwareUpdate(
+      this.hass,
+      this._selectedDevice?.repeater_firmware_update_entity_ids,
+    );
+  }
+
+  private _firmwareDot() {
+    return html`<span class="tab-dot" role="img" aria-label="Firmware update available"></span>`;
   }
 
   render() {
@@ -801,7 +895,7 @@ export class MeshCorePanel extends LitElement {
           <button
             class=${this._activeTab === 'devices' ? 'active' : ''}
             @click=${() => (this._activeTab = 'devices')}>
-            Devices
+            Devices${this._devicesTabHasFirmwareUpdate ? this._firmwareDot() : nothing}
           </button>
           <button
             class=${this._activeTab === 'nodes' ? 'active' : ''}
@@ -811,7 +905,7 @@ export class MeshCorePanel extends LitElement {
           <button
             class=${this._activeTab === 'settings' ? 'active' : ''}
             @click=${() => (this._activeTab = 'settings')}>
-            Settings
+            Settings${this._settingsTabHasFirmwareUpdate ? this._firmwareDot() : nothing}
           </button>
         </div>
 
@@ -860,6 +954,7 @@ export class MeshCorePanel extends LitElement {
             .hass=${this.hass}
             .config=${this._config}
             .selectedDevice=${this._selectedDevice}
+            .firmwareRefreshToken=${this._firmwareRefreshToken}
             .narrow=${this.narrow}></meshcore-devices-page>`;
       case 'nodes':
         return html`

@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { panelStyles } from '../styles';
+import { firmwareNoticeStyles, renderFirmwareNotice } from '../firmware-notice';
 import type { HomeAssistant, PanelConfig, ManagedDevice, MeshCoreDevice, NeighborInfo, Contact } from '../types';
 import { getManagedDevices, executeRemote, getNeighbors, getContacts } from '../api';
 import '../components/sensor-tile';
@@ -18,6 +19,9 @@ export class DevicesPage extends LitElement {
   @property({ type: Object }) config?: PanelConfig;
   @property({ type: Boolean }) narrow = false;
   @property({ type: Object }) selectedDevice?: MeshCoreDevice;
+  /** Bumped by the panel when the parent creates a new update entity; the
+   *  page then re-reads its list quietly so the firmware banner can appear. */
+  @property({ type: Number }) firmwareRefreshToken = 0;
 
   @state() private _managedDevices: { repeaters: ManagedDevice[]; clients: ManagedDevice[] } = {
     repeaters: [],
@@ -106,6 +110,7 @@ export class DevicesPage extends LitElement {
 
   static styles = [
     panelStyles,
+    firmwareNoticeStyles,
     css`
       :host {
         display: flex;
@@ -681,6 +686,12 @@ export class DevicesPage extends LitElement {
     if (changedProperties.has('config')) {
       this._loadManagedDevices();
     }
+    if (
+      changedProperties.has('firmwareRefreshToken')
+      && changedProperties.get('firmwareRefreshToken') !== undefined
+    ) {
+      this._loadManagedDevices(true);
+    }
     // Load entity registry once hass is available
     if (changedProperties.has('hass') && this.hass && !this._entityRegistryLoaded) {
       this._loadEntityRegistry();
@@ -927,6 +938,10 @@ export class DevicesPage extends LitElement {
           </div>
         </div>
 
+        ${type === 'repeater'
+          ? renderFirmwareNotice(this.hass, device.firmware_update_entity_id, 'repeater')
+          : nothing}
+
         ${entities.length > 0
           ? html`
               <meshcore-node-summary
@@ -1165,11 +1180,12 @@ export class DevicesPage extends LitElement {
 
   // ─── Data Loading ─────────────────────────────────────────────────
 
-  private async _loadManagedDevices() {
+  private async _loadManagedDevices(quiet = false) {
     if (!this.hass) return;
 
     try {
-      this._loading = true;
+      // A quiet reload keeps the list on screen instead of showing the spinner.
+      if (!quiet) this._loading = true;
       this._error = null;
       const result = await getManagedDevices(this.hass, this.config?.entry_id);
       this._managedDevices = result;
