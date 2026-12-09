@@ -23,7 +23,15 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 - **Buttons on the Nodes page ran off a narrow screen (#71).** They now wrap onto a second row. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this fix.
 - **A conversation shows "1 new" for a message you already read.** When a message arrived while you were reading at the bottom of a conversation, it was not marked as read. After you switched to another conversation, the first one showed an unread badge for that message. Messages that arrive while you are at the bottom are now marked as read.
 
-Not tested on a real radio: the reason line under a failed message, the "not sent" notices, the live updates for users who are not administrators, the battery tile, the device status changes and the fix for a direct-message conversation that did not update live until it was reopened and the fix for the channel list and unread badges not updating live for users who are not administrators were checked against recorded or simulated data only.
+Not tested on a real radio. These changes were checked against recorded or simulated data only:
+
+- the reason line under a failed message
+- the "not sent" notices
+- the live updates for users who are not administrators
+- the battery tile
+- the device status changes
+- the fix for a direct-message conversation that did not update live until it was reopened
+- the fix for the channel list and unread badges not updating live for users who are not administrators
 
 Known limits of the "not sent" notice: it carries no message text, so it is matched to your message by the contact or channel. If two people send to the same contact or channel at the same moment, one person's failure could mark the other person's message. A send to a radio that Chat does not know about gives no notice. After an update, until Home Assistant has been restarted, a failure that the radio integration reports without an error still shows as sent. For an unexpected error the notice says "May not have been sent", because the message may already have gone out.
 
