@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { anyFirmwareUpdate } from './firmware-notice';
+import { subscribeRelay } from './chat/event-relay';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { HomeAssistant, PanelConfig, Contact, Channel, MeshCoreDevice } from './types';
 import type { TraceResult } from './api';
@@ -621,40 +622,38 @@ export class MeshCorePanel extends LitElement {
     // Clean up any existing subscriptions first
     this._teardownSubscriptions();
 
-    if (!this.hass?.connection?.subscribeEvents) return;
+    if (!this.isConnected || !this.hass?.connection) return;
     // A subscribe call resolves later. If the panel was torn down (or set up
     // again) in the meantime, its handle belongs to a past generation and is
     // released at once instead of being kept (see `_keepSubscription`).
     const generation = this._subscriptionGeneration;
 
-    this.hass.connection.subscribeEvents(
-      (event: any) => {
-        if (event.data.entry_id === this._selectedEntryId) {
+    // The three Chat events go through Chat's relay, which any signed-in
+    // user may use. Without it (right after an update, before Home Assistant
+    // restarts) an administrator falls back to Home Assistant's own event
+    // feed; for anyone else the subscription is refused, and the panel keeps
+    // working without live updates for the channel list and unread badges.
+    subscribeRelay(
+      this.hass,
+      ['meshcore_channels_updated', 'meshcore_channel_removed', 'meshcore_unread_updated'],
+      {},
+      (event) => {
+        const data = event.data as { entry_id?: string; entity_id?: string };
+        if (event.event_type === 'meshcore_unread_updated') {
+          // Suppress unread updates for the conversation the user is currently viewing
+          if (this._activeChatEntityId && data?.entity_id === this._activeChatEntityId) {
+            return;
+          }
+          this._loadUnreadCounts();
+        } else if (data?.entry_id === this._selectedEntryId) {
           this._loadDeviceData();
         }
       },
-      'meshcore_channels_updated'
-    ).then(unsubscribe => this._keepSubscription(unsubscribe, generation));
+    ).then(unsubscribe => this._keepSubscription(unsubscribe, generation)).catch(() => {
+      // Refused or unavailable for this user: no live channel or unread updates.
+    });
 
-    this.hass.connection.subscribeEvents(
-      (event: any) => {
-        if (event.data.entry_id === this._selectedEntryId) {
-          this._loadDeviceData();
-        }
-      },
-      'meshcore_channel_removed'
-    ).then(unsubscribe => this._keepSubscription(unsubscribe, generation));
-
-    this.hass.connection.subscribeEvents(
-      (event: { data?: { entity_id?: string } }) => {
-        // Suppress unread updates for the conversation the user is currently viewing
-        if (this._activeChatEntityId && event.data?.entity_id === this._activeChatEntityId) {
-          return;
-        }
-        this._loadUnreadCounts();
-      },
-      'meshcore_unread_updated'
-    ).then(unsubscribe => this._keepSubscription(unsubscribe, generation));
+    if (!this.hass.connection.subscribeEvents) return;
 
     // The parent creates its firmware update entities lazily: after it is
     // upgraded to 3.0.5 or later, or when a repeater is tracked. A new

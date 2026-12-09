@@ -39,16 +39,19 @@ export async function subscribeRelay(
   try {
     return await hass.connection.subscribeMessage<RelayEvent>(callback, msg);
   } catch (relayError) {
-    const unsubs: Array<() => void> = [];
-    try {
-      for (const eventType of events) {
-        unsubs.push(
-          await hass.connection.subscribeEvents((event: HassEvent) => {
-            callback({ event_type: event.event_type ?? eventType, data: event.data });
-          }, eventType),
-        );
-      }
-    } catch {
+    // Ask for every event at once; if any is refused, release the ones that
+    // were granted and report the relay's own error.
+    const results = await Promise.allSettled(
+      events.map((eventType) =>
+        // An async function body runs synchronously up to its first await,
+        // so the calls are made now and a throw becomes a rejection.
+        (async () => hass.connection.subscribeEvents((event: HassEvent) => {
+          callback({ event_type: event.event_type ?? eventType, data: event.data });
+        }, eventType))(),
+      ),
+    );
+    const unsubs = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    if (unsubs.length !== results.length) {
       unsubs.forEach((fn) => fn());
       throw relayError;
     }
