@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import enum
+import inspect
 import sys
 import types
 from typing import Any
@@ -92,7 +93,7 @@ async def _call_ws(handler, hass, conn, msg) -> None:
     while hasattr(inner, "__wrapped__") and id(inner) not in seen:
         seen.add(id(inner))
         inner = inner.__wrapped__
-    if asyncio.iscoroutinefunction(inner):
+    if inspect.iscoroutinefunction(inner):
         await inner(hass, conn, msg)
     else:
         inner(hass, conn, msg)
