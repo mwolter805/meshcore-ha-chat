@@ -539,6 +539,10 @@ export class NodeSummary extends LitElement {
   private _renderBatteryTile() {
     const battery = this._findByMetric('battery_pct');
     if (!battery) return nothing; // mains-powered node — omit tile
+    // From meshcore-ha 3.0.6 a node that reports 0 mV reads `unknown` (a
+    // mains-powered node), so omit the tile as the panel header does.
+    // `unavailable` (radio disconnected) keeps the tile with "—%".
+    if (this.hass?.states[battery.entity_id]?.state === 'unknown') return nothing;
     const pct = this._readNumber(battery.entity_id);
     const voltage = this._findEntityIdMatching('battery_voltage') ?? this._findEntityByLabel('Voltage');
     const voltageVal = voltage ? this._readNumber(voltage.entity_id) : NaN;
