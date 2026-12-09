@@ -18,6 +18,10 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 - Three tools used only to build and test the panel had security advisories and were updated. The panel file that ships is byte for byte the same as before.
 - For developers: the `npm run lint` command is removed. It called a tool that was never installed, so it never worked. The build already runs TypeScript's strict checks.
 - The automated checks on GitHub now also run the Python tests on every pull request.
+- The panel is now built and tested on GitHub with Node 24 instead of Node 20, which is no longer supported. The panel file that ships is byte for byte the same.
+- The Python tests now name the exact test package version, and so the exact Home Assistant version, they run against. Dependabot proposes newer versions.
+- A test helper no longer uses a Python function that Python 3.16 removes.
+- Dependabot no longer proposes Babel 8. The build's Babel plugin for rollup does not support Babel 8 yet.
 
 ## [0.3.2] - 2026-11-13
 
