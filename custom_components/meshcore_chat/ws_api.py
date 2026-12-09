@@ -858,20 +858,34 @@ def _online_entity_id(
 ) -> str:
     """Entity id of the parent's Online sensor for a tracked node.
 
-    The sensor is found by its unique id in the entity registry, so a user
-    renaming the entity does not break the lookup. When the registry has no
-    such entry (an older parent that builds its unique ids differently, or the
-    sensor is not created yet) the name pattern the parent uses for the
-    default entity id is returned, as before.
+    The sensor is found in the entity registry, so a user renaming the entity
+    does not break the lookup. The parent's unique id ends with the node's
+    configured name, so a renamed node would miss an exact lookup; the sensor
+    is therefore found as the ``meshcore`` binary sensor of this config entry
+    whose unique id starts with ``<entry>_<type>_<prefix>_online_``. When the
+    registry has no such entry (an older parent that builds its unique ids
+    differently, or the sensor is not created yet) the name pattern the parent
+    uses for the default entity id is returned, as before.
     """
     safe_name = sanitize_name(name)
-    unique_id = (
-        f"{entry_id}_{node_type}_{pubkey_prefix}_online_{pubkey_prefix[:10]}_{safe_name}"
+    registry = er.async_get(hass)
+    stem = f"{entry_id}_{node_type}_{pubkey_prefix}_online_"
+    exact = registry.async_get_entity_id(
+        ENTITY_DOMAIN_BINARY_SENSOR,
+        MESHCORE_DOMAIN,
+        f"{stem}{pubkey_prefix[:10]}_{safe_name}",
     )
-    registered = er.async_get(hass).async_get_entity_id(
-        ENTITY_DOMAIN_BINARY_SENSOR, MESHCORE_DOMAIN, unique_id
-    )
-    return registered or format_entity_id(
+    if exact:
+        return exact
+    for entry in er.async_entries_for_config_entry(registry, entry_id):
+        if (
+            entry.domain == ENTITY_DOMAIN_BINARY_SENSOR
+            and entry.platform == MESHCORE_DOMAIN
+            and isinstance(entry.unique_id, str)
+            and entry.unique_id.startswith(stem)
+        ):
+            return entry.entity_id
+    return format_entity_id(
         ENTITY_DOMAIN_BINARY_SENSOR, pubkey_prefix[:10], "online", safe_name
     )
 

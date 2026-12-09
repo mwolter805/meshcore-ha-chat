@@ -135,6 +135,60 @@ async def test_renamed_client_online_sensor_is_found_by_unique_id(
     assert client["status_entity_id"] == "binary_sensor.walker_phone_online"
 
 
+def _register_linked_online(
+    hass: HomeAssistant, entry_id: str, node_type: str, prefix: str, old_name: str, object_id: str
+) -> None:
+    """Register an Online sensor linked to a real config entry, under the node's OLD name."""
+    entry = MockConfigEntry(domain="meshcore", entry_id=entry_id)
+    entry.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "binary_sensor",
+        "meshcore",
+        f"{entry_id}_{node_type}_{prefix}_online_{prefix[:10]}_{old_name}",
+        suggested_object_id=object_id,
+        config_entry=entry,
+    )
+
+
+async def test_online_sensor_is_found_after_the_node_itself_was_renamed(
+    hass: HomeAssistant, coordinator: MagicMock
+) -> None:
+    """The unique id still ends with the old node name; the new name must not matter."""
+    coordinator._tracked_repeaters = [{"pubkey_prefix": PREFIX, "name": "Hill Top", "update_interval": 600}]
+    coordinator._tracked_clients = [{"pubkey_prefix": PREFIX, "name": "Walker Two", "update_interval": 600}]
+    _register_linked_online(hass, "meshcore_entry", "repeater", PREFIX, "hill", "hill_online")
+    er.async_get(hass).async_get_or_create(
+        "binary_sensor", "meshcore",
+        f"meshcore_entry_client_{PREFIX}_online_{PREFIX[:10]}_walker",
+        suggested_object_id="walker_online",
+        config_entry=hass.config_entries.async_get_entry("meshcore_entry"),
+    )
+    payload = await _managed(hass)
+    assert payload["repeaters"][0]["status_entity_id"] == "binary_sensor.hill_online"
+    assert payload["clients"][0]["status_entity_id"] == "binary_sensor.walker_online"
+
+
+async def test_online_sensor_lookup_ignores_other_entries_nodes_and_platforms(
+    hass: HomeAssistant, coordinator: MagicMock
+) -> None:
+    coordinator._tracked_repeaters = [{"pubkey_prefix": PREFIX, "name": "Hill", "update_interval": 600}]
+    other = MockConfigEntry(domain="meshcore", entry_id="other_entry")
+    other.add_to_hass(hass)
+    reg = er.async_get(hass)
+    # Same node on another radio's entry, another node on this entry's radio,
+    # and a same-looking id from another platform.
+    reg.async_get_or_create("binary_sensor", "meshcore", f"other_entry_repeater_{PREFIX}_online_x_hill",
+                            suggested_object_id="wrong_radio", config_entry=other)
+    mine = MockConfigEntry(domain="meshcore", entry_id="meshcore_entry")
+    mine.add_to_hass(hass)
+    reg.async_get_or_create("binary_sensor", "meshcore", f"meshcore_entry_repeater_ffffffffffff_online_x_hill",
+                            suggested_object_id="wrong_node", config_entry=mine)
+    reg.async_get_or_create("binary_sensor", "other_platform", f"meshcore_entry_repeater_{PREFIX}_online_x_hill",
+                            suggested_object_id="wrong_platform", config_entry=mine)
+    repeater = (await _managed(hass))["repeaters"][0]
+    assert repeater["status_entity_id"] == f"binary_sensor.meshcore_{PREFIX[:10]}_online_hill"
+
+
 async def test_online_sensor_falls_back_to_the_name_pattern_when_not_registered(
     hass: HomeAssistant, coordinator: MagicMock
 ) -> None:
