@@ -2,6 +2,12 @@
 
 All notable changes to **MeshCore Chat for Home Assistant** are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) loosely; entries are most-recent-first.
 
+## [Unreleased]
+
+### Fixed
+
+- **Two pop-up windows could sit out of place on older browsers.** The dark backdrop behind the windows on the Settings and Devices tabs used a newer style rule that older browsers (before Chrome 87 or Safari 14.1, such as an old Android phone) ignore. There the backdrop might not cover the screen. It now uses a rule every supported browser understands.
+
 ## [0.4.0] - 2026-12-10
 
 ### Tested with
