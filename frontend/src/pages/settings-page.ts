@@ -9,7 +9,15 @@ import {
   setLocationSource,
 } from '../api';
 import type { IdentityFlowStep, SetDeviceConfigRenameResult } from '../api';
-import { ChatOrderController, CHAT_ORDER, CHAT_ORDER_OPTIONS } from '../components/chat-settings';
+import {
+  ChatOrderController,
+  CHAT_ORDER,
+  CHAT_ORDER_OPTIONS,
+  MessageTimeController,
+  MESSAGE_TIME,
+  MESSAGE_TIME_OPTIONS,
+  ShowHopsController,
+} from '../components/chat-settings';
 import '../components/confirm-dialog';
 import '../components/command-dialog';
 import '../components/sensor-tile';
@@ -138,8 +146,10 @@ export class SettingsPage extends LitElement {
   @state() private _statusMessage: { text: string; type: 'success' | 'error' } | null = null;
   private _statusMessageTimeout: number | null = null;
 
-  // This browser's "Chat order" setting (the Chat card).
+  // This browser's own settings (the Chat card).
   private _chatOrder = new ChatOrderController(this);
+  private _messageTime = new MessageTimeController(this);
+  private _showHops = new ShowHopsController(this);
 
   constructor() {
     super();
@@ -1271,6 +1281,8 @@ export class SettingsPage extends LitElement {
 
   private _renderChatCard() {
     const current = this._chatOrder.value;
+    const messageTime = this._messageTime.value;
+    const showHops = this._showHops.value;
     return html`
       <div class="device-section">
         <div class="card-title">Chat</div>
@@ -1291,6 +1303,41 @@ export class SettingsPage extends LitElement {
             </select>
             <div style="font-size: 11px; color: var(--secondary-text-color); margin-top: 4px;">
               How conversations are ordered in the chat list. Saved in this browser only.
+            </div>
+          </div>
+        </div>
+        <div class="section-row">
+          <div class="form-group-inline">
+            <label class="form-label" for="message-time-select">Message time</label>
+            <select
+              id="message-time-select"
+              class="form-select"
+              .value=${messageTime}
+              @change=${(e: Event) => {
+                const value = (e.target as HTMLSelectElement).value;
+                this._messageTime.set(value === MESSAGE_TIME.CLOCK ? MESSAGE_TIME.CLOCK : MESSAGE_TIME.SINCE);
+              }}>
+              ${MESSAGE_TIME_OPTIONS.map(
+                (opt) => html`<option value=${opt.value} ?selected=${opt.value === messageTime}>${opt.label}</option>`,
+              )}
+            </select>
+            <div style="font-size: 11px; color: var(--secondary-text-color); margin-top: 4px;">
+              How the time under each message is shown. Saved in this browser only.
+            </div>
+          </div>
+        </div>
+        <div class="section-row">
+          <div class="form-group-inline">
+            <label class="form-toggle">
+              <input
+                id="show-hops-toggle"
+                type="checkbox"
+                .checked=${showHops}
+                @change=${(e: Event) => this._showHops.set((e.target as HTMLInputElement).checked)} />
+              <span class="form-toggle-label">Show hop count</span>
+            </label>
+            <div style="font-size: 11px; color: var(--secondary-text-color); margin-top: 4px;">
+              Adds the fewest hops a received message took, such as "2 hops", under it. Saved in this browser only.
             </div>
           </div>
         </div>

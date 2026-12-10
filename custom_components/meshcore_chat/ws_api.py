@@ -3729,6 +3729,8 @@ _RELAY_EVENT_FIELDS: dict[str, frozenset[str]] = {
             "ack_received",
             "repeater_count",
             "rx_log_data",
+            # A direct message's hop count, which it carries only here.
+            "hop_count",
             "repeats_observable",
             "collecting",
         }

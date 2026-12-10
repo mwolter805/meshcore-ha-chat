@@ -20,6 +20,7 @@ import {
   AT_BOTTOM_THRESHOLD_PX,
   LAZY_LOAD_TRIGGER_PX,
 } from '../constants';
+import { MessageTimeController, ShowHopsController } from '../components/chat-settings';
 import '../components/conversation-list';
 import '../components/manage-dialog';
 import '../components/message-bubble';
@@ -56,6 +57,11 @@ export class ChatPage extends LitElement {
    * in the controller.)
    */
   @property({ type: Object }) lastRead: Record<string, string> = {};
+
+  // This browser's "Message time" and "Show hop count" settings (the
+  // Settings tab's Chat card), passed to every message bubble.
+  private _messageTime = new MessageTimeController(this);
+  private _showHops = new ShowHopsController(this);
 
   @state() private _messageStore: MessageStore | null = null;
   /** Unsubscribe handle for the `UnreadController` subscription. */
@@ -1187,7 +1193,8 @@ export class ChatPage extends LitElement {
         <meshcore-message-bubble
           .group=${item.group}
           .canHide=${this.hass?.user?.is_admin === true}
-          .timestampFormat=${this.config?.timestamp_format ?? 'relative'}></meshcore-message-bubble>
+          .timestampFormat=${this._messageTime.value}
+          .showHops=${this._showHops.value}></meshcore-message-bubble>
       `);
       messageIdx++;
     }

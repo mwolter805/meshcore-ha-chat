@@ -1,7 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { ChatMessage, MessageGroup, DeliveryStatus } from '../types';
-import { formatTimestamp } from '../chat/message-parser';
+import { formatHops, formatTimestamp, messageHops } from '../chat/message-parser';
 import { attachDialogA11y } from '../utils/dialog-a11y';
 import { HIDE_ICON_PATH } from '../utils/icons';
 
@@ -21,7 +21,9 @@ function senderColorFromPrefix(prefix: string): string {
 export class MessageBubble extends LitElement {
   @property({ type: Object }) group?: MessageGroup;
   @property({ type: Object }) message?: ChatMessage;
-  @property({ type: String }) timestampFormat: 'relative' | 'time' | 'datetime' = 'relative';
+  @property({ type: String }) timestampFormat: 'relative' | 'clock' | 'time' | 'datetime' = 'relative';
+  /** The "Show hop count" setting: ends a received message's line with its hop count. */
+  @property({ type: Boolean }) showHops = false;
   /** True for administrators: offers "Hide this sender". */
   @property({ type: Boolean }) canHide = false;
 
@@ -219,6 +221,10 @@ export class MessageBubble extends LitElement {
       white-space: nowrap;
     }
 
+    .hop-count {
+      white-space: nowrap;
+    }
+
     .message-dialog-overlay {
       position: fixed;
       top: 0;
@@ -356,6 +362,9 @@ export class MessageBubble extends LitElement {
           ? '🌐 all regions'
           : msg.floodScope
         : '';
+    // Hop count, when switched on: received messages only, and only when
+    // the message carries one.
+    const hops = this.showHops && !msg.isOutgoing && !msg.isSystem ? messageHops(msg) : null;
 
     return html`
       <div class=${this._classMap(bubbleClasses)} data-msg-id=${msg.id} @click=${(e: Event) => { e.stopPropagation(); this._selectedMessage = msg; }}>
@@ -363,7 +372,7 @@ export class MessageBubble extends LitElement {
         ${msg.isOutgoing && msg.deliveryStatus?.status === 'failed' && msg.failureReason
           ? html`<div class="send-failure" role="status">${msg.failureReason}</div>`
           : ''}
-        <div class="timestamp">${statusLabel ? html`<span class="delivery-status">${statusLabel}</span> · ` : ''}${ts}${scopeLabel ? html` · <span class="flood-scope">${scopeLabel}</span>` : ''}</div>
+        <div class="timestamp">${statusLabel ? html`<span class="delivery-status">${statusLabel}</span> · ` : ''}${ts}${scopeLabel ? html` · <span class="flood-scope">${scopeLabel}</span>` : ''}${hops !== null ? html` · <span class="hop-count">${formatHops(hops)}</span>` : ''}</div>
       </div>
     `;
   }

@@ -5,7 +5,14 @@ import type {
   HomeAssistant,
   StoredMessage,
 } from '../types';
-import { generateId, extractMentions, toClientMessage, deriveFloodScope } from './message-parser';
+import {
+  generateId,
+  extractMentions,
+  toClientMessage,
+  deriveFloodScope,
+  liveRxLogData,
+  toMessageType,
+} from './message-parser';
 import { CHECK_HIDDEN_MAX_IDS, checkHidden, getMessagesAround } from '../api';
 import { subscribeRelay, type RelayEvent } from './event-relay';
 import {
@@ -893,6 +900,9 @@ export class MessageStore {
       if (!alreadyExists) {
         const mentions = extractMentions(displayText);
         const rxLogData = eventData.rx_log_data as Array<Record<string, unknown>> | undefined;
+        // A direct message carries its hop count only at the top level;
+        // build its single entry as the companion store does.
+        const shownRxLogData = liveRxLogData(rxLogData, eventData.hop_count);
         // The relay marks a message that a spam rule hides.
         const hidden = eventData.hidden === true;
 
@@ -907,7 +917,8 @@ export class MessageStore {
           isSystem: false,
           raw: text,
           mentions,
-          rxLogData: rxLogData && rxLogData.length > 0 ? rxLogData : undefined,
+          rxLogData: shownRxLogData,
+          messageType: toMessageType(eventData.message_type),
           // Show the inbound region scope immediately when the event
           // already carries rx_log_data; the debounced store refetch
           // reconciles to the hoisted top-level value otherwise.

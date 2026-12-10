@@ -9,6 +9,19 @@ import {
   DEFAULT_CHAT_ORDER,
   readChatOrder,
   writeChatOrder,
+  DEFAULT_MESSAGE_TIME,
+  DEFAULT_SHOW_HOPS,
+  MESSAGE_TIME,
+  MESSAGE_TIME_CHANGED_EVENT,
+  MESSAGE_TIME_STORAGE_KEY,
+  MessageTimeController,
+  SHOW_HOPS_CHANGED_EVENT,
+  SHOW_HOPS_STORAGE_KEY,
+  ShowHopsController,
+  readMessageTime,
+  readShowHops,
+  writeMessageTime,
+  writeShowHops,
 } from '../src/components/chat-settings';
 import '../src/pages/settings-page';
 import type { DeviceConfig } from '../src/types';
@@ -123,6 +136,118 @@ describe('the saved chat order', () => {
   });
 });
 
+describe('the saved message time', () => {
+  beforeEach(() => { stubLocalStorage(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it('defaults to time since when nothing is saved', () => {
+    expect(DEFAULT_MESSAGE_TIME).toBe(MESSAGE_TIME.SINCE);
+    expect(MESSAGE_TIME.SINCE).toBe('relative');
+    expect(readMessageTime()).toBe('relative');
+  });
+
+  it('reads a saved clock time', () => {
+    window.localStorage.setItem(MESSAGE_TIME_STORAGE_KEY, 'clock');
+    expect(readMessageTime()).toBe('clock');
+  });
+
+  it.each(['', 'time', 'datetime', 'CLOCK', 'null'])('falls back to time since for %j', (stored) => {
+    window.localStorage.setItem(MESSAGE_TIME_STORAGE_KEY, stored);
+    expect(readMessageTime()).toBe('relative');
+    expect(new MessageTimeController(mockHost()).value).toBe('relative');
+  });
+
+  it('falls back to time since when storage cannot be read', () => {
+    vi.stubGlobal('localStorage', undefined);
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() { throw new DOMException('blocked', 'SecurityError'); },
+    });
+    expect(readMessageTime()).toBe('relative');
+    expect(readShowHops()).toBe(false);
+  });
+
+  it('saves under its own key, tells the page and updates a controller', () => {
+    const changed = vi.fn();
+    window.addEventListener(MESSAGE_TIME_CHANGED_EVENT, changed);
+    const host = mockHost();
+    const c = new MessageTimeController(host);
+    c.hostConnected();
+    c.set(MESSAGE_TIME.CLOCK);
+    window.removeEventListener(MESSAGE_TIME_CHANGED_EVENT, changed);
+    expect(window.localStorage.getItem(MESSAGE_TIME_STORAGE_KEY)).toBe('clock');
+    expect(window.localStorage.getItem(CHAT_ORDER_STORAGE_KEY)).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(c.value).toBe('clock');
+    expect(host.updates).toBe(1);
+    c.hostDisconnected();
+  });
+
+  it('updates on a change from another tab, but not for other keys', () => {
+    const c = new MessageTimeController(mockHost());
+    c.hostConnected();
+    window.localStorage.setItem(MESSAGE_TIME_STORAGE_KEY, 'clock');
+    window.dispatchEvent(new StorageEvent('storage', { key: CHAT_ORDER_STORAGE_KEY }));
+    expect(c.value).toBe('relative');
+    window.dispatchEvent(new StorageEvent('storage', { key: MESSAGE_TIME_STORAGE_KEY }));
+    expect(c.value).toBe('clock');
+    c.hostDisconnected();
+  });
+
+  it('does not throw when saving fails', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const storage = { ...stubLocalStorage(), setItem: () => { throw new DOMException('full', 'QuotaExceededError'); } };
+    vi.stubGlobal('localStorage', storage);
+    Object.defineProperty(window, 'localStorage', { value: storage, configurable: true });
+    expect(() => writeMessageTime(MESSAGE_TIME.CLOCK)).not.toThrow();
+    expect(() => writeShowHops(true)).not.toThrow();
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the saved hop count switch', () => {
+  beforeEach(() => { stubLocalStorage(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it('is off when nothing is saved', () => {
+    expect(DEFAULT_SHOW_HOPS).toBe(false);
+    expect(readShowHops()).toBe(false);
+  });
+
+  it.each([['true', true], ['false', false], ['1', false], ['yes', false], ['', false]])(
+    'reads %j as %s',
+    (stored, expected) => {
+      window.localStorage.setItem(SHOW_HOPS_STORAGE_KEY, stored);
+      expect(readShowHops()).toBe(expected);
+    },
+  );
+
+  it('saves both ways and updates a controller', () => {
+    const changed = vi.fn();
+    window.addEventListener(SHOW_HOPS_CHANGED_EVENT, changed);
+    const c = new ShowHopsController(mockHost());
+    c.hostConnected();
+    writeShowHops(true);
+    expect(window.localStorage.getItem(SHOW_HOPS_STORAGE_KEY)).toBe('true');
+    expect(c.value).toBe(true);
+    writeShowHops(false);
+    expect(window.localStorage.getItem(SHOW_HOPS_STORAGE_KEY)).toBe('false');
+    expect(c.value).toBe(false);
+    window.removeEventListener(SHOW_HOPS_CHANGED_EVENT, changed);
+    expect(changed).toHaveBeenCalledTimes(2);
+    c.hostDisconnected();
+  });
+
+  it('updates on a change from another tab', () => {
+    const c = new ShowHopsController(mockHost());
+    c.hostConnected();
+    window.localStorage.setItem(SHOW_HOPS_STORAGE_KEY, 'true');
+    window.dispatchEvent(new StorageEvent('storage', { key: SHOW_HOPS_STORAGE_KEY }));
+    expect(c.value).toBe(true);
+    c.hostDisconnected();
+  });
+});
+
 type TestPage = HTMLElement & {
   updateComplete: Promise<boolean>;
   _deviceConfig: DeviceConfig | null;
@@ -183,5 +308,45 @@ describe('the Chat card on the Settings page', () => {
     await page.updateComplete;
     expect(window.localStorage.getItem(CHAT_ORDER_STORAGE_KEY)).toBe('recent');
     expect(select().querySelector('option[selected]')?.getAttribute('value')).toBe('recent');
+  });
+
+  const timeSelect = () => page.shadowRoot!.querySelector('#message-time-select') as HTMLSelectElement;
+  const hopsBox = () => page.shadowRoot!.querySelector('#show-hops-toggle') as HTMLInputElement;
+
+  it('offers Message time, with time since selected, and Show hop count, off', async () => {
+    await mount('loaded');
+    const options = Array.from(timeSelect().options).map((o) => [o.value, o.textContent?.trim()]);
+    expect(options).toEqual([['relative', 'Time since'], ['clock', 'Clock time']]);
+    expect(timeSelect().querySelector('option[selected]')?.getAttribute('value')).toBe('relative');
+    expect(page.shadowRoot!.querySelector('label[for="message-time-select"]')?.textContent?.trim()).toBe('Message time');
+    expect(hopsBox().type).toBe('checkbox');
+    expect(hopsBox().checked).toBe(false);
+    expect(hopsBox().closest('label')?.textContent).toContain('Show hop count');
+  });
+
+  it.each(['loading', 'error'] as const)('offers both while the radio settings are %s', async (state) => {
+    await mount(state);
+    expect(timeSelect()).toBeTruthy();
+    expect(hopsBox()).toBeTruthy();
+  });
+
+  it('saves both and shows them again after a reload', async () => {
+    await mount('loaded');
+    timeSelect().value = 'clock';
+    timeSelect().dispatchEvent(new Event('change'));
+    hopsBox().checked = true;
+    hopsBox().dispatchEvent(new Event('change'));
+    await page.updateComplete;
+    expect(window.localStorage.getItem(MESSAGE_TIME_STORAGE_KEY)).toBe('clock');
+    expect(window.localStorage.getItem(SHOW_HOPS_STORAGE_KEY)).toBe('true');
+    // A reload: a new page reads what this browser saved.
+    page.remove();
+    await mount('loaded');
+    expect(timeSelect().querySelector('option[selected]')?.getAttribute('value')).toBe('clock');
+    expect(hopsBox().checked).toBe(true);
+    hopsBox().checked = false;
+    hopsBox().dispatchEvent(new Event('change'));
+    await page.updateComplete;
+    expect(window.localStorage.getItem(SHOW_HOPS_STORAGE_KEY)).toBe('false');
   });
 });

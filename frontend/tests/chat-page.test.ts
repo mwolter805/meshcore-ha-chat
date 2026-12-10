@@ -61,6 +61,7 @@ import * as api from '../src/api';
 import { ServiceCallError } from '../src/service-call-error';
 import refusal from './fixtures/parent-traffic-refusal.json';
 import { UnreadController } from '../src/chat/unread-controller';
+import { writeMessageTime, writeShowHops } from '../src/components/chat-settings';
 import type {
   Channel,
   ChatMessage,
@@ -1354,5 +1355,44 @@ describe('region scope', () => {
       conversations: [scopedChannel(0)],
     });
     expect(page.shadowRoot!.querySelector('.scope-chip')).toBeNull();
+  });
+});
+
+describe('this browser\'s message line settings', () => {
+  afterEach(() => { window.localStorage.clear(); });
+
+  it('passes Message time and Show hop count to every bubble, and follows a change', async () => {
+    window.localStorage.clear();
+    const page = await mountChatPage({ conversations: [makeChannel(0)] });
+    page.selectedId = '0';
+    await page.updateComplete;
+    clearScrollSettlingState(page);
+    const store = priv(page)._messageStore as unknown as { _messages: ChatMessage[] };
+    store._messages = [{
+      id: 'm1',
+      sender: 'Bot',
+      text: 'hi',
+      timestamp: new Date(Date.now() - 2 * 3600 * 1000),
+      isOutgoing: false,
+      isSystem: false,
+      raw: 'Bot: hi',
+      mentions: [],
+      rxLogData: [{ hop_count: 4 }],
+    }];
+    page.requestUpdate();
+    await page.updateComplete;
+
+    type Bubble = HTMLElement & { timestampFormat: string; showHops: boolean; updateComplete: Promise<unknown> };
+    const bubble = () => page.shadowRoot!.querySelector('meshcore-message-bubble') as Bubble;
+    expect(bubble().timestampFormat).toBe('relative');
+    expect(bubble().showHops).toBe(false);
+
+    writeMessageTime('clock');
+    writeShowHops(true);
+    await page.updateComplete;
+    expect(bubble().timestampFormat).toBe('clock');
+    expect(bubble().showHops).toBe(true);
+    await bubble().updateComplete;
+    expect(bubble().shadowRoot!.querySelector('.hop-count')?.textContent).toBe('4 hops');
   });
 });

@@ -157,6 +157,8 @@ export interface ChatMessage {
   mentions: string[];
   /** RX log data for message delivery tracking */
   rxLogData?: Array<Record<string, unknown>>;
+  /** Direct or channel message, when the record or event names it. */
+  messageType?: 'channel' | 'direct';
   /** Delivery status information */
   deliveryStatus?: DeliveryStatus;
   /** Why an outgoing message was not sent; shown under a failed bubble. */

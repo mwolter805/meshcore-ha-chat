@@ -156,6 +156,7 @@ export function toClientMessage(stored: StoredMessage): ChatMessage {
     raw: stored.text,
     mentions: extractMentions(stored.text),
     rxLogData: stored.rx_log_data,
+    messageType: toMessageType(stored.message_type),
     deliveryStatus: stored.delivery_status
       ? {
           status: stored.delivery_status as DeliveryStatus['status'],
@@ -322,12 +323,37 @@ export function formatRelativeTime(date: Date): string {
 }
 
 /**
+ * Format a clock time: the hour and minute for a message from today, and
+ * the month, day, hour and minute for an older one, with the year added
+ * when it is from an earlier year. 12 or 24 hour follows the browser's
+ * language.
+ */
+export function formatClockTime(date: Date): string {
+  const now = new Date();
+  const time = { hour: 'numeric', minute: '2-digit' } as const;
+  if (!isDifferentDay(date, now)) {
+    return date.toLocaleTimeString(undefined, time);
+  }
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+    ...time,
+  });
+}
+
+/**
  * Format a timestamp according to the configured format.
  */
-export function formatTimestamp(date: Date, format: 'relative' | 'time' | 'datetime'): string {
+export function formatTimestamp(
+  date: Date,
+  format: 'relative' | 'clock' | 'time' | 'datetime',
+): string {
   switch (format) {
     case 'relative':
       return formatRelativeTime(date);
+    case 'clock':
+      return formatClockTime(date);
     case 'time':
       return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     case 'datetime':
@@ -340,4 +366,90 @@ export function formatTimestamp(date: Date, format: 'relative' | 'time' | 'datet
     default:
       return formatRelativeTime(date);
   }
+}
+
+/**
+ * The message type a stored record or a live event names, for the panel:
+ * `direct` for a direct message, `channel` for a channel message, nothing
+ * when the type is missing or unknown.
+ */
+export function toMessageType(value: unknown): 'channel' | 'direct' | undefined {
+  if (value === 'direct' || value === 'dm') return 'direct';
+  if (value === 'channel') return 'channel';
+  return undefined;
+}
+
+/**
+ * The rx_log entries for a live message, built the way the companion store
+ * builds them: the event's own entries when it has some, otherwise one
+ * entry from the event's top-level hop count (direct messages carry their
+ * hop count only there).
+ */
+export function liveRxLogData(
+  rxLogData: Array<Record<string, unknown>> | undefined,
+  hopCount: unknown,
+): Array<Record<string, unknown>> | undefined {
+  if (rxLogData && rxLogData.length > 0) return rxLogData;
+  if (hopCount !== undefined && hopCount !== null) {
+    return [{ hop_count: hopCount, synthesized: true }];
+  }
+  return undefined;
+}
+
+function knownCount(value: unknown): number | null {
+  return typeof value === 'number' && isFinite(value) && value >= 0 && Math.floor(value) === value
+    ? value
+    : null;
+}
+
+/**
+ * The hop count of one received copy: its `hop_count`, else its
+ * `path_len`, else the number of repeaters in its `path_nodes`. Nothing
+ * when the copy carries none of them, so no count is invented.
+ */
+export function copyHops(entry: Record<string, unknown>): number | null {
+  const hopCount = knownCount(entry.hop_count);
+  if (hopCount !== null) return hopCount;
+  const pathLen = knownCount(entry.path_len);
+  if (pathLen !== null) return pathLen;
+  const nodes = entry.path_nodes;
+  return Array.isArray(nodes) ? nodes.length : null;
+}
+
+/**
+ * The fewest hops any received copy of a message took, or nothing when no
+ * copy carries a hop count.
+ */
+export function fewestHops(rxLogData: Array<Record<string, unknown>> | undefined): number | null {
+  let fewest: number | null = null;
+  for (const entry of rxLogData ?? []) {
+    if (!entry || typeof entry !== 'object') continue;
+    const hops = copyHops(entry);
+    if (hops !== null && (fewest === null || hops < fewest)) fewest = hops;
+  }
+  return fewest;
+}
+
+/**
+ * The hop count shown on a direct message's line: only a count above 0.
+ *
+ * Repeaters remove themselves from a direct-routed packet's path, and the
+ * radio reports no count for a message that did not arrive by flood, which
+ * the parent integration turns into 0. So a direct message's 0 may mean
+ * heard directly, routed through repeaters, or unknown, and shows nothing.
+ * A count above 0 comes only from a flood arrival and is exact.
+ */
+export function directMessageHops(rxLogData: Array<Record<string, unknown>> | undefined): number | null {
+  const hops = fewestHops(rxLogData);
+  return hops !== null && hops > 0 ? hops : null;
+}
+
+/** The hop count shown on a received message's line, or nothing. */
+export function messageHops(msg: { rxLogData?: Array<Record<string, unknown>>; messageType?: 'channel' | 'direct' }): number | null {
+  return msg.messageType === 'direct' ? directMessageHops(msg.rxLogData) : fewestHops(msg.rxLogData);
+}
+
+/** "5 hops", "1 hop", "0 hops". */
+export function formatHops(hops: number): string {
+  return `${hops} hop${hops === 1 ? '' : 's'}`;
 }
