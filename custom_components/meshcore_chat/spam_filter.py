@@ -28,8 +28,12 @@ Two protections keep a badly written pattern from stalling Home Assistant:
   (``BATCH_BUDGET``); a live message is checked once on the event loop
   with a small limit (``LIVE_BUDGET``). A message whose check ran out of
   time is shown and is not remembered, so it is checked again next time.
-  A rule that runs out of time ``TIMEOUTS_TO_PAUSE`` times is paused by
-  Chat itself (whoever's request triggered it) until an administrator
+  Batches check the newest messages first, so when the total limit runs
+  out it is older messages that stay unchecked. A check that had (almost)
+  the whole per-check limit and still ran out of time is a strike against
+  its rule, on the batch and the live path alike; one cut short by the
+  total limit is not. A rule with ``TIMEOUTS_TO_PAUSE`` strikes is paused
+  by Chat itself (whoever's request triggered it) until an administrator
   saves it again.
 
 The idea of regular-expression spam rules, and a first version of them,
@@ -79,6 +83,9 @@ CHECK_TIMEOUT = 0.02
 LIVE_BUDGET = 0.02
 BATCH_BUDGET = 0.25
 TIMEOUTS_TO_PAUSE = 3
+# A timeout is a strike when the check had at least this share of
+# CHECK_TIMEOUT (see ``_check_items``).
+_STRIKE_FRACTION = 0.9
 
 _FLAGS = regex.IGNORECASE | regex.VERSION0
 _RESULT_CACHE_SIZE = 20_000
@@ -169,8 +176,11 @@ def _check_items(
     ``rules``: ``(rule_id, field, compiled)``. ``items``: ``(msg_id, text,
     sender)``. Returns ``(results, unchecked, slow)``: ``results`` holds
     only definite answers (hidden or not); ``unchecked`` the ids whose check
-    ran out of time; ``slow`` one rule id per check that hit
-    ``CHECK_TIMEOUT`` itself (not the total limit).
+    ran out of time; ``slow`` one rule id per check that ran out of time
+    with at least ``_STRIKE_FRACTION`` of ``CHECK_TIMEOUT`` available (a
+    live check starts with just under the full limit, because a little of
+    the total has already passed; a check cut short by the total limit
+    does not count).
     """
     results: dict[str, bool] = {}
     unchecked: set[str] = set()
@@ -197,7 +207,7 @@ def _check_items(
                     break
             except TimeoutError:
                 complete = False
-                if limit >= CHECK_TIMEOUT:
+                if limit >= CHECK_TIMEOUT * _STRIKE_FRACTION:
                     slow.append(rule_id)
                     # One slow rule must not spend the whole limit.
                     skipped_rules.add(rule_id)
@@ -498,7 +508,9 @@ class SpamFilter:
         """Ids of the stored messages (one conversation) that rules hide.
 
         A message whose check ran out of time is treated as shown and is
-        checked again next time.
+        checked again next time. ``messages`` come oldest first; they are
+        checked newest first, so if the total limit runs out the messages
+        left unchecked are the older ones, not the ones on screen.
         """
         radio = self.radio_for_entity(entity_id)
         rules = self._active_rules(radio)
@@ -507,7 +519,7 @@ class SpamFilter:
         assert radio is not None
         hidden: set[str] = set()
         todo: list[tuple[str, str, str]] = []
-        for m in messages:
+        for m in reversed(list(messages)):
             msg_id = m.get("id")
             if not msg_id or m.get("outgoing"):
                 continue

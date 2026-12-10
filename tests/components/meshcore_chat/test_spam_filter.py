@@ -110,9 +110,29 @@ def test_guard_accepts_ordinary_patterns(pattern: str) -> None:
     assert reason is None and cost <= sf.MAX_PATTERN_COST
 
 
+_REAL_COMPILE = sf.regex.compile
+_SAFE_TO_COMPILE = {"spam"}
+
+
+def _recording_compile() -> MagicMock:
+    """A ``regex.compile`` stand-in that records every call.
+
+    It compiles only patterns known to be cheap and refuses everything
+    else with ``regex.error``, so a broken guard fails these tests fast
+    instead of really compiling a pattern that takes gigabytes.
+    """
+
+    def fake(pattern, flags=0):
+        if pattern in _SAFE_TO_COMPILE:
+            return _REAL_COMPILE(pattern, flags)
+        raise sf.regex.error("test stub: not compiled")
+
+    return MagicMock(side_effect=fake)
+
+
 async def test_refused_pattern_is_never_compiled(hass, spam) -> None:
     """The guard runs before compile, both on save and on load."""
-    with patch.object(sf.regex, "compile", wraps=sf.regex.compile) as spy:
+    with patch.object(sf.regex, "compile", _recording_compile()) as spy:
         with pytest.raises(sf.SpamRuleError) as err:
             await spam.async_save_rule(
                 RADIO_A, rule_id=None, field="text", pattern="a{10000000}", enabled=True
@@ -120,14 +140,16 @@ async def test_refused_pattern_is_never_compiled(hass, spam) -> None:
         assert err.value.reason == sf.REASON_TOO_COMPLEX
         assert spy.call_count == 0
 
-        # Control: with the guard stubbed to accept, the same save compiles.
-        with patch.object(sf, "pattern_cost", return_value=(1, None)):
-            with patch.object(sf.regex, "compile", side_effect=sf.regex.error("stop")) as stub:
-                with pytest.raises(sf.SpamRuleError):
-                    await spam.async_save_rule(
-                        RADIO_A, rule_id=None, field="text", pattern="a{10000000}", enabled=True
-                    )
-                assert stub.call_count == 1
+    # Control: with the guard stubbed to accept, the same save reaches the
+    # (stub) compile, which records the call and refuses to compile.
+    with patch.object(sf, "pattern_cost", return_value=(1, None)):
+        with patch.object(sf.regex, "compile", _recording_compile()) as stub:
+            with pytest.raises(sf.SpamRuleError) as err:
+                await spam.async_save_rule(
+                    RADIO_A, rule_id=None, field="text", pattern="a{10000000}", enabled=True
+                )
+            assert stub.call_count == 1
+            assert err.value.reason == sf.REASON_INVALID
 
 
 async def test_refused_stored_pattern_is_not_compiled_on_load(hass, hass_storage, radios) -> None:
@@ -144,7 +166,7 @@ async def test_refused_stored_pattern_is_not_compiled_on_load(hass, hass_storage
         },
     }
     f = sf.SpamFilter(hass)
-    with patch.object(sf.regex, "compile", wraps=sf.regex.compile) as spy:
+    with patch.object(sf.regex, "compile", _recording_compile()) as spy:
         await f.async_load()
     assert [c.args[0] for c in spy.call_args_list] == ["spam"]
     status = {r["id"]: (r["status"], r["refused_reason"]) for r in f.rules_for(RADIO_A)}
@@ -358,6 +380,32 @@ async def test_live_check_runs_once_per_message_across_subscriptions(
     for c in clients:
         data = (await c.receive_json())["event"]["data"]
         assert "hidden" not in data
+
+
+async def test_live_messages_alone_pause_a_slow_rule(hass, spam) -> None:
+    """A live check starts with just under the full limit; it still strikes."""
+    await spam.async_save_rule(RADIO_A, rule_id=None, field="text", pattern=SLOW, enabled=True)
+    for i in range(sf.TIMEOUTS_TO_PAUSE):
+        assert spam.rules_for(RADIO_A)[0]["status"] == "active"
+        data = {"entity_id": CHAN_A, "message": SLOW_TEXT, "sender_name": "P", "timestamp": f"t{i}"}
+        assert spam.hidden_for_event(data) is False
+    assert spam.rules_for(RADIO_A)[0]["status"] == "paused"
+    assert int(spam.stats["rule_timeouts"]) == sf.TIMEOUTS_TO_PAUSE
+
+
+async def test_batch_checks_newest_messages_first(hass, spam) -> None:
+    """If the total limit runs out, the older messages are the unchecked ones."""
+    await spam.async_save_rule(RADIO_A, rule_id=None, field="text", pattern="crypto", enabled=True)
+    seen: list[list[str]] = []
+    real = sf._check_items
+
+    def recording(rules, items, deadline, concurrent):
+        seen.append([i[0] for i in items])
+        return real(rules, items, deadline, concurrent)
+
+    with patch.object(sf, "_check_items", recording):
+        await spam.async_hidden_ids(CHAN_A, [_m(i, "hello") for i in range(1, 6)])
+    assert seen == [["m5", "m4", "m3", "m2", "m1"]]
 
 
 async def test_live_check_without_the_shared_answer_would_hold_the_loop(hass, spam) -> None:
