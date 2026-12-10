@@ -2,7 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Contact, Channel } from '../types';
 import type { UnreadController } from '../chat/unread-controller';
-import { ChatSettingsController, ChatSortOrder, CHAT_SORT_ORDER } from './chat-settings';
+import { ChatOrderController, CHAT_ORDER, type ChatOrder } from './chat-settings';
 // manage-dialog is loaded by chat-page
 
 type ChatFilter = 'all' | 'unread' | 'dms' | 'channels';
@@ -28,8 +28,8 @@ export class ConversationList extends LitElement {
   @state() private _activeFilter: ChatFilter = 'all';
   @state() private _filteredConversations: Array<Contact | Channel> = [];
 
-  private _settings = new ChatSettingsController(this);
-  private _lastSortOrder?: ChatSortOrder;
+  private _chatOrder = new ChatOrderController(this);
+  private _lastChatOrder?: ChatOrder;
 
   static styles = css`
     :host {
@@ -243,12 +243,13 @@ export class ConversationList extends LitElement {
       changedProperties.has('conversations') ||
       changedProperties.has('_activeFilter') ||
       changedProperties.has('unreadCounts') ||
-      this._lastSortOrder !== this._settings.value.sortOrder
+      this._lastChatOrder !== this._chatOrder.value
     ) {
-      this._lastSortOrder = this._settings.value.sortOrder;
+      this._lastChatOrder = this._chatOrder.value;
       this._updateFiltered();
     }
   }
+
   render() {
     return html`
       <div class="sidebar-header">
@@ -453,10 +454,10 @@ export class ConversationList extends LitElement {
 
     list = [...this._filteredConversations];
 
-    // Sort by last activity, with Channels at the top.
-
-    // First check if there are messages in the message store (unread).
-    if (this._settings.value.sortOrder === CHAT_SORT_ORDER.RECENT && this.unread) {
+    // "Latest activity": sort by last activity, with channels kept above
+    // direct messages. Array.sort is stable, so ties and conversations
+    // with no messages keep the radio's order.
+    if (this._chatOrder.value === CHAT_ORDER.RECENT && this.unread) {
       list.sort((a, b) => {
         // negative a comes first. positive b, zero they stay the same.
         const aIsChannel = !('pubkey_prefix' in a);

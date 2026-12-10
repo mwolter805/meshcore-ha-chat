@@ -124,9 +124,11 @@ export class UnreadController {
   /** Authoritative per-entity last-read message-ID cursor map. */
   private _lastRead: Record<string, string> = {};
 
-  /** Per-entity newest message timestamp (epoch ms), keyed by entity_id. */
+  /**
+   * Per-entity newest message timestamp (epoch ms), keyed by entity_id.
+   * Replaced on every backend refresh, like the two maps above.
+   */
   private _lastActivity: Record<string, number> = {};
-
 
   /**
    * Re-render subscribers. Multi-subscriber by design: the controller
@@ -245,12 +247,14 @@ export class UnreadController {
   ): void {
     this._counts = { ...(payload?.unread ?? {}) };
     this._lastRead = { ...(payload?.last_read ?? {}) };
-    const nextActivity: Record<string, number> = { ...this._lastActivity };
+    // Replace, never merge: the backend returns every conversation of the
+    // selected radio on each refresh, so a merge would only keep times
+    // from a radio that is no longer selected, or from a removed
+    // conversation.
+    const nextActivity: Record<string, number> = {};
     for (const [entityId, iso] of Object.entries(payload?.last_message_at ?? {})) {
       const parsed = Date.parse(iso);
-      if (!Number.isNaN(parsed) && parsed > (nextActivity[entityId] ?? 0)) {
-        nextActivity[entityId] = parsed;
-      }
+      if (!Number.isNaN(parsed)) nextActivity[entityId] = parsed;
     }
     this._lastActivity = nextActivity;
     this._notify();
@@ -528,6 +532,9 @@ export class UnreadController {
   /**
    * Return the newest message timestamp (epoch ms) for a conversation id
    * (channel index string or contact pubkey prefix), or 0 if none.
+   *
+   * Both channels and direct messages are matched with the radio's prefix
+   * when it is known, because two radios can share a contact.
    */
   lastActivity(id: string | null, nodePrefix: string | null): number {
     if (!id) return 0;
@@ -535,6 +542,10 @@ export class UnreadController {
     const channelNeedle = nodePrefix
       ? `meshcore_${nodePrefix}_ch_${id}_messages`
       : null;
+    const prefix6 = id.substring(0, 6);
+    const contactNeedle = nodePrefix
+      ? `meshcore_${nodePrefix}_${prefix6}_messages`
+      : `_${prefix6}_messages`;
 
     let best = 0;
     for (const [entityId, ts] of Object.entries(this._lastActivity)) {
@@ -545,9 +556,8 @@ export class UnreadController {
         } else if (entityId.endsWith(`_ch_${id}_messages`)) {
           best = ts;
         }
-      } else {
-        const prefix6 = id.substring(0, 6);
-        if (entityId.endsWith(`_${prefix6}_messages`)) best = ts;
+      } else if (entityId.endsWith(contactNeedle)) {
+        best = ts;
       }
     }
     return best;
