@@ -110,7 +110,19 @@ async def async_get_config_entry_diagnostics(
         for eid, count in tracker.get_all_unread().items():
             unread_summary[_redact_entity_id(eid)] = count
 
+    # Spam filter: rule counts per status and the time the checks took.
+    # Patterns are left out (they can hold people's names).
+    spam_filter = bucket.get("spam_filter")
+    spam_summary: dict[str, Any] = {}
+    if spam_filter is not None:
+        statuses: dict[str, int] = {}
+        for radio in spam_filter.radios():
+            for rule in spam_filter.rules_for(radio):
+                statuses[rule["status"]] = statuses.get(rule["status"], 0) + 1
+        spam_summary = {"rules_by_status": statuses, **spam_filter.stats}
+
     return {
+        "spam_filter": spam_summary,
         "entry": {
             "entry_id_redacted": _redact_entry_id(entry.entry_id),
             "title": entry.title,
