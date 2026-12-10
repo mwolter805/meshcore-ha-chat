@@ -7,7 +7,7 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 ### Added
 
 - **Spam filter.** You can now hide unwanted messages. Tap a message and choose **Hide this sender**, or add a rule on **Settings → Spam filter** that hides messages whose text or sender name matches a pattern. Hidden messages are not deleted and nothing is blocked on the radio: switch a rule off or delete it and the messages come back. Each radio has its own rules, and only administrators can change them. In a chat, the eye button beside search shows hidden messages, dimmed; a dot on it means the chat has some. Your own messages are never hidden. Hidden messages do not count as unread, do not move a chat up the list, and stay out of search unless the eye button is on. Thanks to DarkButterfly85, whose pull request #68 proposed spam rules.
-- **New requirement: the `regex` Python package** (2024.11.6 or newer). Home Assistant installs it automatically when Chat starts, and the official Home Assistant container images already include it. It checks spam rules with a time limit, so a slow pattern cannot freeze Home Assistant.
+- **New requirement: the `regex` Python package** (2024.11.6 or newer). Recent Home Assistant versions already include it; otherwise Home Assistant installs it when Chat starts. It checks spam rules with a time limit, so a slow pattern cannot freeze Home Assistant.
 
 ### Removed
 
