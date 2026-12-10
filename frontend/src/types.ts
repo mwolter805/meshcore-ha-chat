@@ -237,7 +237,6 @@ export interface PanelConfig {
   show_date_separators: boolean;
   group_messages: boolean;
   group_timeout: number;
-  timestamp_format: 'relative' | 'time' | 'datetime';
 
   // === Real-Time ===
   update_mode: 'auto' | 'websocket' | 'polling';

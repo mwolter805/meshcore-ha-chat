@@ -269,3 +269,53 @@ describe('the message line', () => {
     expect(a.line.textContent).not.toBe('2h');
   });
 });
+
+describe('the details window route of a direct message', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  /** Open the details window of the first message and return its Route line, or null. */
+  async function routeOf(msg: Partial<ChatMessage>): Promise<string | null> {
+    const { container } = await mountLine(group(msg));
+    const bubble = container.querySelector('meshcore-message-bubble') as HTMLElement & { updateComplete: Promise<unknown> };
+    (bubble.shadowRoot!.querySelector('.bubble') as HTMLElement).click();
+    await bubble.updateComplete;
+    const route = bubble.shadowRoot!.querySelector('.message-dialog-route');
+    return route ? route.textContent!.trim().replace(/\s+/g, ' ') : null;
+  }
+
+  function stored(rx: Rx, type: 'direct' | 'channel'): ChatMessage {
+    return toClientMessage({
+      id: 's1', sender: 'Peer', text: 'hi', timestamp: new Date(Date.now() - 7200000).toISOString(),
+      message_type: type, outgoing: false, rx_log_data: rx, delivery_status: 'sent',
+    } as StoredMessage);
+  }
+
+  it('shows no count for a live direct message with 0', async () => {
+    const store = new MessageStore({ ...DEFAULT_PANEL_CONFIG, node_name: 'Me' } as PanelConfig) as any;
+    store._handleRealtimeMessage({
+      sender_name: 'Peer', message: 'hi', timestamp: new Date(Date.now() - 7200000).toISOString(),
+      message_type: 'direct', outgoing: false, hop_count: 0,
+    });
+    const live: ChatMessage = store.messages[0];
+    store.destroy();
+    expect(live.rxLogData).toEqual([{ hop_count: 0, synthesized: true }]);
+    // Nothing but the count to show: no Route line at all.
+    expect(await routeOf(live)).toBeNull();
+  });
+
+  it('shows only the signal values for a stored direct message with 0', async () => {
+    const m = stored([{ hop_count: 0, synthesized: true, snr: 6.5 }], 'direct');
+    expect(await routeOf(m)).toBe('Route: SNR: 6.5');
+  });
+
+  it('still shows the count of a direct message that came over 3 hops', async () => {
+    const m = stored([{ hop_count: 3, synthesized: true, snr: -2 }], 'direct');
+    expect(await routeOf(m)).toBe('Route: 3 hops · SNR: -2');
+  });
+
+  it('leaves channel messages as they were', async () => {
+    expect(await routeOf(stored([{ hop_count: 0, snr: 4 }], 'channel'))).toBe('Route: 0 hops · SNR: 4');
+    expect(await routeOf(stored([{ snr: 4 }, { path_nodes: ['ab12', 'cd34'], hop_count: 2 }], 'channel')))
+      .toBe('Route: 0 hops · SNR: 4 | AB12 > CD34');
+  });
+});

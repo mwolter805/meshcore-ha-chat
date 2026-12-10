@@ -1,7 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { ChatMessage, MessageGroup, DeliveryStatus } from '../types';
-import { formatHops, formatTimestamp, messageHops } from '../chat/message-parser';
+import { directMessageHops, formatHops, formatTimestamp, messageHops } from '../chat/message-parser';
 import { attachDialogA11y } from '../utils/dialog-a11y';
 import { HIDE_ICON_PATH } from '../utils/icons';
 
@@ -440,9 +440,12 @@ export class MessageBubble extends LitElement {
       ? `${msg.author || `Unknown (${msg.signature.slice(0, 6)})`} (${msg.signature})`
       : '';
 
-    const hasRoute = msg.rxLogData && msg.rxLogData.length > 0;
-    const routeText = hasRoute
-      ? msg.rxLogData!
+    // A direct message's 0 or missing count is not exact (it may have
+    // come directly, through repeaters, or by an unknown way), so its
+    // route shows only the signal values, as its message line does.
+    const isDirect = msg.messageType === 'direct';
+    const routeText = msg.rxLogData && msg.rxLogData.length > 0
+      ? msg.rxLogData
           .map((e) => {
             const nodes = e.path_nodes as string[] | undefined;
             const hops = e.hop_count as number | undefined;
@@ -451,6 +454,9 @@ export class MessageBubble extends LitElement {
             const parts: string[] = [];
             if (nodes && nodes.length > 0) {
               parts.push(nodes.map((n: string) => n.substring(0, 4).toUpperCase()).join(' > '));
+            } else if (isDirect) {
+              const exact = directMessageHops([e]);
+              if (exact !== null) parts.push(formatHops(exact));
             } else if (hops !== undefined) {
               parts.push(`${hops} hop${hops !== 1 ? 's' : ''}`);
             } else {
@@ -464,8 +470,10 @@ export class MessageBubble extends LitElement {
             if (rssi !== undefined) parts.push(`RSSI: ${rssi}`);
             return parts.join(' · ');
           })
+          .filter((part) => part !== '')
           .join(' | ')
       : '';
+    const hasRoute = routeText !== '';
 
     const fullDateTime = msg.timestamp.toLocaleString(undefined, {
       weekday: 'short',
