@@ -307,6 +307,20 @@ async def test_slow_rule_is_paused_after_three_timeouts(hass, spam, store) -> No
     assert again["status"] == "active" and again["paused_at"] is None
 
 
+async def test_old_strikes_wear_off(hass, spam) -> None:
+    """Strikes spread wider than the window never pause a rule."""
+    await spam.async_save_rule(RADIO_A, rule_id=None, field="text", pattern=SLOW, enabled=True)
+    rule_id = spam.rules_for(RADIO_A)[0]["id"]
+    for i in range(sf.TIMEOUTS_TO_PAUSE + 2):
+        data = {"entity_id": CHAN_A, "message": SLOW_TEXT, "sender_name": "P", "timestamp": f"w{i}"}
+        spam.hidden_for_event(data)
+        # Age every recorded strike past the window, as if days went by.
+        key = (RADIO_A, rule_id)
+        spam._timeouts[key] = [t - sf.STRIKE_WINDOW - 1 for t in spam._timeouts[key]]
+    assert int(spam.stats["rule_timeouts"]) == sf.TIMEOUTS_TO_PAUSE + 2
+    assert spam.rules_for(RADIO_A)[0]["status"] == "active"
+
+
 async def test_batch_check_of_a_slow_rule_does_not_hold_the_event_loop(hass, spam, store) -> None:
     """The batch runs in a worker thread that lets go of the GIL while matching."""
     import asyncio

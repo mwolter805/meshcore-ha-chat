@@ -32,9 +32,9 @@ Two protections keep a badly written pattern from stalling Home Assistant:
   out it is older messages that stay unchecked. A check that had (almost)
   the whole per-check limit and still ran out of time is a strike against
   its rule, on the batch and the live path alike; one cut short by the
-  total limit is not. A rule with ``TIMEOUTS_TO_PAUSE`` strikes is paused
-  by Chat itself (whoever's request triggered it) until an administrator
-  saves it again.
+  total limit is not. A rule with ``TIMEOUTS_TO_PAUSE`` strikes within
+  ``STRIKE_WINDOW`` seconds is paused by Chat itself (whoever's request
+  triggered it) until an administrator saves it again.
 
 The idea of regular-expression spam rules, and a first version of them,
 came from DarkButterfly85 in pull request #68.
@@ -83,6 +83,8 @@ CHECK_TIMEOUT = 0.02
 LIVE_BUDGET = 0.02
 BATCH_BUDGET = 0.25
 TIMEOUTS_TO_PAUSE = 3
+# Strikes older than this (seconds) no longer count towards a pause.
+STRIKE_WINDOW = 600
 # A timeout is a strike when the check had at least this share of
 # CHECK_TIMEOUT (see ``_check_items``).
 _STRIKE_FRACTION = 0.9
@@ -232,7 +234,8 @@ class SpamFilter:
         self._compiled: dict[tuple[str, str], Any] = {}
         # (radio, rule id) -> refusal reason for a stored rule
         self._refused: dict[tuple[str, str], str] = {}
-        self._timeouts: dict[tuple[str, str], int] = {}
+        # Monotonic times of each rule's recent strikes.
+        self._timeouts: dict[tuple[str, str], list[float]] = {}
         self._version = 0
         self._results: OrderedDict[tuple[str, str], tuple[int, bool]] = OrderedDict()
         self._live: OrderedDict[tuple[str, str, int], bool] = OrderedDict()
@@ -479,10 +482,15 @@ class SpamFilter:
         self.stats["messages_unchecked"] = int(self.stats["messages_unchecked"]) + unchecked
         self.stats["rule_timeouts"] = int(self.stats["rule_timeouts"]) + len(slow)
         paused = False
+        now = time.monotonic()
         for rule_id in slow:
             key = (radio, rule_id)
-            self._timeouts[key] = self._timeouts.get(key, 0) + 1
-            if self._timeouts[key] < TIMEOUTS_TO_PAUSE:
+            # Only recent strikes count, so a busy host stalling an ordinary
+            # rule now and then over days does not pause it.
+            strikes = [t for t in self._timeouts.get(key, []) if now - t < STRIKE_WINDOW]
+            strikes.append(now)
+            self._timeouts[key] = strikes
+            if len(strikes) < TIMEOUTS_TO_PAUSE:
                 continue
             rule = next((r for r in self._rules.get(radio, []) if r["id"] == rule_id), None)
             if rule is None or rule["paused"]:
@@ -494,9 +502,10 @@ class SpamFilter:
             self.stats["rules_paused"] = int(self.stats["rules_paused"]) + 1
             paused = True
             _LOGGER.warning(
-                "Spam filter rule %s paused: it ran out of time %d times",
+                "Spam filter rule %s paused: it ran out of time %d times in %d minutes",
                 rule_id,
-                self._timeouts[key],
+                len(strikes),
+                STRIKE_WINDOW // 60,
             )
         if paused:
             self._store.async_delay_save(self._data_to_save, 1.0)
