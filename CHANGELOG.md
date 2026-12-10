@@ -27,7 +27,6 @@ Not tested on a real radio. These changes were checked against recorded or simul
 
 - the reason line under a failed message
 - the "not sent" notices
-- the live updates for users who are not administrators
 - the battery tile
 - the device status changes
 - the Devices tab finding a renamed "Online" sensor
