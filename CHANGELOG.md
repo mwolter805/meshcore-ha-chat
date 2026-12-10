@@ -45,6 +45,7 @@ Known limits of the "not sent" notice: it carries no message text, so it is matc
 - A test helper no longer uses a Python function that Python 3.16 removes.
 - Dependabot no longer proposes Babel 8. The build's Babel plugin for rollup does not support Babel 8 yet.
 - The tools that build and test the panel (rollup and its plugins, vitest 5) and the GitHub Actions the checks use are updated, from Dependabot's pull requests #59, #60, #62, #64 and #73. The panel file that ships is byte for byte the same.
+- Build tools updated (Babel 7.29.17); the shipped panel is slightly smaller and behaves the same.
 
 ## [0.3.2] - 2026-11-13
 
