@@ -6,7 +6,7 @@ import type {
   StoredMessage,
 } from '../types';
 import { generateId, extractMentions, toClientMessage, deriveFloodScope } from './message-parser';
-import { checkHidden, getMessagesAround } from '../api';
+import { CHECK_HIDDEN_MAX_IDS, checkHidden, getMessagesAround } from '../api';
 import { subscribeRelay, type RelayEvent } from './event-relay';
 import {
   CHANNEL_PREFIX_REGEX,
@@ -99,20 +99,27 @@ export class MessageStore {
    */
   async refreshHidden(): Promise<void> {
     const entityId = this._entityId;
-    if (!this._hass || !entityId) return;
+    const hass = this._hass;
+    if (!hass || !entityId) return;
     const ids = this._messages
       .filter((m) => !m.id.startsWith('rt_') && !m.id.startsWith('optimistic_'))
       .map((m) => m.id);
     try {
-      const result = await checkHidden(this._hass, entityId, ids);
-      if (this._entityId !== entityId) return;
-      const hidden = new Set(result.hidden);
+      // The backend takes at most CHECK_HIDDEN_MAX_IDS ids per call.
+      const hidden = new Set<string>();
+      let hiddenCount = this._hiddenCount;
+      for (let i = 0; i < ids.length || i === 0; i += CHECK_HIDDEN_MAX_IDS) {
+        const result = await checkHidden(hass, entityId, ids.slice(i, i + CHECK_HIDDEN_MAX_IDS));
+        if (this._entityId !== entityId) return;
+        result.hidden.forEach((id) => hidden.add(id));
+        hiddenCount = result.hidden_count;
+      }
       for (const m of this._messages) {
         if (m.id.startsWith('rt_') || m.id.startsWith('optimistic_')) continue;
         if (hidden.has(m.id)) m.hidden = true;
         else delete m.hidden;
       }
-      this._hiddenCount = result.hidden_count;
+      this._hiddenCount = hiddenCount;
       this._notify();
     } catch {
       // An older backend without the command: the next fetch catches up.

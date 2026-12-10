@@ -148,6 +148,26 @@ describe('message store and hidden messages', () => {
     hiddenNow = [];
     s.destroy();
   });
+
+  it('re-checks more than 1,000 loaded messages in calls of at most 1,000 ids', async () => {
+    const hass = makeHass({
+      onWs: (msg) => {
+        const ids = msg.ids as string[];
+        if (ids.length > 1000) throw new Error('backend refuses more than 1000 ids');
+        return { hidden: ids.filter((i) => i === 'm0' || i === 'm1400'), hidden_count: 2 };
+      },
+    });
+    const s = store(hass);
+    s._messages = Array.from({ length: 1500 }, (_, i) => ({
+      id: `m${i}`, sender: 'P', text: 't', timestamp: new Date(i), isOutgoing: false, isSystem: false, raw: 't', mentions: [],
+    }));
+    await s.refreshHidden();
+    const sizes = hass.calls.map((c) => (c.ids as string[]).length);
+    expect(sizes).toEqual([1000, 500]);
+    expect(s.messages.filter((m: ChatMessage) => m.hidden).map((m: ChatMessage) => m.id)).toEqual(['m0', 'm1400']);
+    expect(s.hiddenCount).toBe(2);
+    s.destroy();
+  });
 });
 
 // ─── chat page ──────────────────────────────────────────────────────
@@ -195,6 +215,22 @@ describe('chat page: the eye button', () => {
 
     page.selectedId = '1';
     await page.updateComplete;
+    expect(page._showHidden).toBe(false);
+  });
+
+  it('turns off when a search result opens another conversation, unless that result is hidden', async () => {
+    const page = await mountChat(makeHass({ onWs: ws }));
+    const jump = (entityId: string, hidden: boolean) =>
+      page._onSearchResultSelected(new CustomEvent('result-selected', { detail: { entityId, hidden } }));
+
+    page._showHidden = true;
+    jump('binary_sensor.meshcore_aa_ch_1_messages', true);
+    expect(page._showHidden).toBe(true);
+
+    jump(page._currentEntityId, false); // same conversation: unchanged
+    expect(page._showHidden).toBe(true);
+
+    jump('binary_sensor.meshcore_aa_ch_0_messages', false);
     expect(page._showHidden).toBe(false);
   });
 

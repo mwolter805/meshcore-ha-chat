@@ -553,7 +553,13 @@ export function deleteSpamRule(
   });
 }
 
-/** Which of ``ids`` are hidden now, and how many in the whole conversation. */
+/** At most this many ids per ``check_hidden`` call (the backend's limit). */
+export const CHECK_HIDDEN_MAX_IDS = 1000;
+
+/**
+ * Which of ``ids`` are hidden now, and how many in the whole conversation.
+ * Send at most ``CHECK_HIDDEN_MAX_IDS`` ids; the backend refuses more.
+ */
 export function checkHidden(
   hass: HomeAssistant,
   entityId: string,
@@ -562,7 +568,7 @@ export function checkHidden(
   return hass.callWS<{ hidden: string[]; hidden_count: number }>({
     type: 'meshcore_chat/check_hidden',
     entity_id: entityId,
-    ids: ids.slice(-1000),
+    ids,
   });
 }
 

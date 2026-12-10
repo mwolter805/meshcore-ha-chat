@@ -415,6 +415,7 @@ export class MessageSearch extends LitElement {
           messageId: result.id,
           conversationName: result.conversation_name,
           timestamp: result.timestamp,
+          hidden: result.hidden === true,
         },
         bubbles: true,
         composed: true,

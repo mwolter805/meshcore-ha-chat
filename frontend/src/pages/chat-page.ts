@@ -1893,7 +1893,13 @@ export class ChatPage extends LitElement {
   }
 
   private _onSearchResultSelected(e: CustomEvent) {
-    const { entityId, messageId, timestamp } = e.detail;
+    const { entityId, messageId, timestamp, hidden } = e.detail;
+    // Opening another conversation switches the eye button off, as any
+    // conversation change does, unless the chosen result is itself hidden
+    // (it would not be shown otherwise).
+    if (entityId && entityId !== this._currentEntityId && !hidden) {
+      this._showHidden = false;
+    }
     // Find the conversation matching this entity and select it
     if (entityId && this._messageStore) {
       this._messageStore.switchEntity(entityId);
