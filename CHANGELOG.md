@@ -16,6 +16,7 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 ### Fixed
 
 - **Two pop-up windows could sit out of place on older browsers.** The dark backdrop behind the windows on the Settings and Devices tabs used a newer style rule that older browsers (before Chrome 87 or Safari 14.1, such as an old Android phone) ignore. There the backdrop might not cover the screen. It now uses a rule every supported browser understands.
+- **Download diagnostics failed for MeshCore Chat.** Settings → Devices & services → MeshCore Chat → ⋮ → **Download diagnostics** gave an error instead of a file. It works again. The file now shows how many chats have a read marker, instead of unread counts.
 
 ## [0.4.0] - 2026-12-10
 
