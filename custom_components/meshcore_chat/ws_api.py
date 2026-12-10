@@ -2117,7 +2117,9 @@ async def ws_get_unread_counts(hass, connection, msg):
     The payload includes a ``last_read`` map alongside ``unread`` so the
     panel can populate both badge counts and per-conversation anchors in
     a single round-trip on connect. Older clients that only read
-    ``unread`` continue to work — the field is additive.
+    ``unread`` continue to work — the field is additive. So is
+    ``last_message_at``: each conversation's newest message time (ISO
+    string), which the panel uses to order the chat list.
 
     When ``entry_id`` is supplied and resolves to a known upstream
     coordinator (via the tightened ``_resolve_coordinator``), the
@@ -2162,8 +2164,10 @@ async def ws_get_unread_counts(hass, connection, msg):
             count = await store.count_unread_after(entity_id, cursor)
             if count > 0:
                 unread[entity_id] = count
+            # The newest message time, for the panel's "Latest activity"
+            # order. A missing, empty or malformed entry is left out.
             last_ts = meta.get("last_message_ts") if isinstance(meta, dict) else None
-            if last_ts:
+            if isinstance(last_ts, str) and last_ts:
                 last_message_at[entity_id] = last_ts
     entry_id = msg.get("entry_id")
     if entry_id is not None:
@@ -2196,7 +2200,6 @@ async def ws_get_unread_counts(hass, connection, msg):
             "last_message_at": last_message_at,
         },
     )
-
 
 
 @websocket_api.websocket_command(
@@ -3601,9 +3604,8 @@ _RELAY_EVENT_FIELDS: dict[str, frozenset[str]] = {
             "channel_idx",
         }
     ),
-    # The next three are not used by the panel yet. They are groundwork for
-    # moving the panel shell's unread-badge and channel-list updates onto the
-    # relay, so those also work for users who are not administrators.
+    # The panel shell gets the next three through the relay, so its unread
+    # badges and channel list update for users who are not administrators.
     EVENT_UNREAD_UPDATED: frozenset({"entity_id", "unread_count"}),
     f"{MESHCORE_DOMAIN}_channels_updated": frozenset({"entry_id", "channel_idx"}),
     f"{MESHCORE_DOMAIN}_channel_removed": frozenset({"entry_id", "channel_idx"}),

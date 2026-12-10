@@ -2049,6 +2049,101 @@ async def test_ws_get_unread_counts_handles_never_read_conversations(
     }
 
 
+async def test_ws_get_unread_counts_last_message_at_only_for_selected_radio(
+    hass: HomeAssistant, companion_entry: MockConfigEntry
+) -> None:
+    """Two radios that share a contact: only the selected radio's times return.
+
+    The panel orders the chat list by these times, so a time from the
+    other radio would put the shared contact in the wrong place.
+    """
+    radio_a = _make_coordinator(pubkey="aaaaaa" + "00" * 29)
+    radio_a.config_entry = MagicMock(entry_id="radio_a")
+    radio_b = _make_coordinator(pubkey="bbbbbb" + "00" * 29)
+    radio_b.config_entry = MagicMock(entry_id="radio_b")
+    hass.data[MESHCORE_DOMAIN] = {"radio_a": radio_a, "radio_b": radio_b}
+
+    tracker = MagicMock()
+    tracker.get_all_last_read = MagicMock(return_value={})
+    hass.data[DOMAIN] = {"unread_tracker": tracker}
+
+    store = companion_entry.runtime_data.store
+    store.get_message_index = MagicMock(
+        return_value={
+            "binary_sensor.meshcore_aaaaaa_111111_messages": {
+                "last_message_ts": "2026-06-09T12:00:00"
+            },
+            "binary_sensor.meshcore_bbbbbb_111111_messages": {
+                "last_message_ts": "2026-06-09T08:00:00"
+            },
+            "binary_sensor.meshcore_aaaaaa_ch_0_messages": {
+                "last_message_ts": "2026-06-09T11:00:00"
+            },
+            "binary_sensor.meshcore_bbbbbb_ch_0_messages": {
+                "last_message_ts": "2026-06-09T09:00:00"
+            },
+        }
+    )
+    store.count_unread_after = AsyncMock(return_value=0)
+
+    for entry_id, expected in (
+        (
+            "radio_b",
+            {
+                "binary_sensor.meshcore_bbbbbb_111111_messages": "2026-06-09T08:00:00",
+                "binary_sensor.meshcore_bbbbbb_ch_0_messages": "2026-06-09T09:00:00",
+            },
+        ),
+        (
+            "radio_a",
+            {
+                "binary_sensor.meshcore_aaaaaa_111111_messages": "2026-06-09T12:00:00",
+                "binary_sensor.meshcore_aaaaaa_ch_0_messages": "2026-06-09T11:00:00",
+            },
+        ),
+    ):
+        conn = _Connection()
+        await _call_ws(
+            ws_api.ws_get_unread_counts,
+            hass,
+            conn,
+            {"id": 1, "entry_id": entry_id},
+        )
+        assert conn.results[0][1]["last_message_at"] == expected
+
+
+async def test_ws_get_unread_counts_skips_missing_and_malformed_times(
+    hass: HomeAssistant, companion_entry: MockConfigEntry
+) -> None:
+    """A missing, empty or malformed time is left out; good ones still return."""
+    tracker = MagicMock()
+    tracker.get_all_last_read = MagicMock(return_value={})
+    hass.data[DOMAIN] = {"unread_tracker": tracker}
+
+    store = companion_entry.runtime_data.store
+    store.get_message_index = MagicMock(
+        return_value={
+            "binary_sensor.good": {"last_message_ts": "2026-06-09T12:00:00"},
+            "binary_sensor.no_key": {},
+            "binary_sensor.empty": {"last_message_ts": ""},
+            "binary_sensor.none": {"last_message_ts": None},
+            "binary_sensor.number": {"last_message_ts": 1717934400},
+            "binary_sensor.not_a_dict": "2026-06-09T12:00:00",
+            "binary_sensor.null_meta": None,
+        }
+    )
+    store.count_unread_after = AsyncMock(return_value=0)
+
+    conn = _Connection()
+    await _call_ws(ws_api.ws_get_unread_counts, hass, conn, {"id": 1})
+
+    assert conn.results[0][1]["last_message_at"] == {
+        "binary_sensor.good": "2026-06-09T12:00:00"
+    }
+    # Every conversation is still counted, malformed or not.
+    assert store.count_unread_after.await_count == 7
+
+
 async def test_ws_mark_read_happy(hass: HomeAssistant) -> None:
     """No companion store registered → mark_read still resolves cleanly.
 
