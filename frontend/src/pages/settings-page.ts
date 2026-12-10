@@ -9,6 +9,7 @@ import {
   setLocationSource,
 } from '../api';
 import type { IdentityFlowStep, SetDeviceConfigRenameResult } from '../api';
+import '../components/chat-settings';
 import '../components/confirm-dialog';
 import '../components/command-dialog';
 import '../components/sensor-tile';
@@ -749,64 +750,78 @@ export class SettingsPage extends LitElement {
   }
 
   render() {
+    let statusMessage = null;
+
     if (this._loading) {
-      return html`
-        <div class="settings-page">
-          <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--secondary-text-color);">
+      statusMessage = html`
+          <div style="display: flex; align-items: center; justify-content: center; padding: 32px; color: var(--secondary-text-color);">
             <div style="display: flex; align-items: center; gap: 8px;">
               <div class="loading-spinner"></div>
               <span>Loading settings...</span>
             </div>
           </div>
-        </div>
       `;
-    }
-
-    if (this._error) {
-      return html`
-        <div class="settings-page">
+    } else if (this._error) {
+      statusMessage = html`
           <div style="padding: 16px; color: var(--error-color); font-size: 14px;">
             ${this._error}
           </div>
-        </div>
       `;
+    } else if (!this._deviceConfig) {
+      statusMessage = html`<div>No device config loaded</div>`;
     }
 
-    if (!this._deviceConfig) {
-      return html`<div>No device config loaded</div>`;
-    }
+    let settingsCard = html`
+      <div class="device-section">
+        <div class="card-title">Chat & Display</div>
+        <meshcore-chat-settings></meshcore-chat-settings>
+      </div>
+    `;
 
     return html`
       <div class="settings-page">
-        <div class="settings-container">
-          <!-- Companion Device Card (full width at top) -->
-          ${this.selectedDevice ? this._renderCompanionCard() : nothing}
 
-          <!-- Two-column grid for settings cards -->
-          <div class="settings-grid">
-            <!-- Companion Information -->
-            <div class="device-section">
-              <div class="card-title">General</div>
-              ${this._renderDeviceInfo()}
+        ${ statusMessage ? html`
+          <div class="settings-container">
+            <!-- Always visible browser settings -->
+            <div class="settings-grid">
+              ${settingsCard}
             </div>
+            ${statusMessage}
+          </div>
+        ` : html`
+          <div class="settings-container">
+            <!-- Companion Device Card (full width at top) -->
+            ${this.selectedDevice ? this._renderCompanionCard() : nothing}
 
-            <!-- Radio & RF Settings -->
-            <div class="device-section">
-              <div class="card-title">Radio</div>
-              ${this._renderRadioSettings()}
+            <!-- Two-column grid for settings cards -->
+            <div class="settings-grid">
+
+              <!-- Browser settings -->
+              ${settingsCard}
+
+              <!-- Companion Information -->
+              <div class="device-section">
+                <div class="card-title">General</div>
+                ${this._renderDeviceInfo()}
+              </div>
+
+              <!-- Radio & RF Settings -->
+              <div class="device-section">
+                <div class="card-title">Radio</div>
+                ${this._renderRadioSettings()}
+              </div>
+
+              <!-- Location -->
+              <div class="device-section">
+                <div class="card-title">Location</div>
+                ${this._renderLocation()}
+              </div>
+
             </div>
-
-            <!-- Location -->
-            <div class="device-section">
-              <div class="card-title">Location</div>
-              ${this._renderLocation()}
-            </div>
-
-
 
           </div>
-
-        </div>
+        `}
       </div>
 
       <!-- Modals & Dialogs -->
