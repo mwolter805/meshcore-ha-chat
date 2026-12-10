@@ -36,7 +36,8 @@ The actions below are restricted to users with **administrator** rights on your 
 | Settings → Key Management | Regenerate identity · Import identity |
 | Companion → Issue Command | Send any command to the local companion |
 | Devices tab → Issue Command | Send any command to a managed remote device |
-| Manage → Contacts | Add / Remove / Block · Clear Discovered |
+| Manage → Contacts | Add / Remove · Clear Discovered |
+| Settings → Spam filter, and a message's **Hide this sender** | Add, switch off, switch on or delete spam rules |
 | Manage → Channels | Add / Edit / Remove (incl. channel-key changes) |
 | Devices → neighbor table | Remove neighbor |
 | Node detail → Trace | Run a path trace (sends packets, costs mesh airtime) |
@@ -87,6 +88,19 @@ The change takes effect on the radio immediately. Other panels and other connect
 ### Searching messages across conversations
 
 Click the magnifying-glass icon in the Chat tab header (near the **Manage** gear) to open the cross-conversation message search. Type a query and the dialog returns matching messages from any stored conversation, with optional from / to date filters. Click any result to jump directly to that conversation at the matching message. Results are ranked by recency.
+
+### Hiding spam
+
+Spam rules hide unwanted messages in the panel. They do not delete anything, and they do not block anything on the radio. Each radio has its own rules, and everyone who uses the panel sees the same rules. Only an administrator can change them.
+
+- **Hide one sender.** Tap a message, then tap **Hide this sender**. Every message from that exact name is hidden, old and new.
+- **Hide by a pattern.** Open **Settings → Spam filter**. Pick **Message text** or **Sender name**, type a pattern, and tap **Add rule**. A pattern is a regular expression, a small search language. For example, `crypto|airdrop` hides any message that contains "crypto" or "airdrop". Capital letters do not matter.
+- **See hidden messages.** In a chat, tap the eye button beside the search button. A dot on it means this chat has hidden messages. They show up dimmed. The button turns off again when you open another chat or reload the page.
+- **Bring messages back.** On the Spam filter card, tap **Switch off** or **Delete** on a rule. Its messages come back right away.
+
+Your own messages are never hidden. Hidden messages do not count as unread, do not move a chat to the top of the list, and are left out of search unless the eye button is on.
+
+Some patterns are refused to keep Home Assistant fast: patterns over 200 characters, patterns with large repeat counts such as `{1000}` or many `+`, and the `x` flag. A radio can have up to 50 rules. If a rule keeps taking too long to check, Chat pauses it and marks it **Paused** on the card. Tap **Switch on** to try it again.
 
 ### Sending commands to your companion
 

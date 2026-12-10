@@ -15,6 +15,7 @@ Works as a **companion** to the [core meshcore integration](https://github.com/m
 - Persistent message history (survives Home Assistant restarts)
 - Trace / path-discovery dialog with route visualization
 - Per-conversation search
+- Spam filter: hide messages by sender or by a pattern, and bring them back at any time (nothing is deleted)
 - Unread counts, delivery status
 - Live device telemetry, neighbor tables, and remote command issue from the same UI
 - Network-wide node discovery view (typically hundreds of nodes)
@@ -111,7 +112,7 @@ Copy `custom_components/meshcore_chat/` into your HA `config/custom_components/`
 
 For a walkthrough of common tasks (adding contacts, managing channels, issuing commands, tracing paths, changing radio settings) plus operational warnings (radio-reboot requirements, the entity_id rename gotcha), see [INSTRUCTIONS.md](./INSTRUCTIONS.md).
 
-> **Permissions.** Reading messages and browsing the panel works for any authenticated HA user. **Destructive actions** — radio reconfiguration, identity regeneration, channel-key changes, issuing commands, adding / removing / blocking contacts, and running path traces — require **administrator** rights on your HA instance. See [INSTRUCTIONS.md → Permissions](./INSTRUCTIONS.md#permissions) for the full list.
+> **Permissions.** Reading messages and browsing the panel works for any authenticated HA user. **Destructive actions** — radio reconfiguration, identity regeneration, channel-key changes, issuing commands, adding / removing contacts, changing spam rules, and running path traces — require **administrator** rights on your HA instance. See [INSTRUCTIONS.md → Permissions](./INSTRUCTIONS.md#permissions) for the full list.
 
 ## Requirements
 
