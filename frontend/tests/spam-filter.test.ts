@@ -168,6 +168,27 @@ describe('message store and hidden messages', () => {
     expect(s.hiddenCount).toBe(2);
     s.destroy();
   });
+
+  it('keeps the hidden mark of messages that arrive while the re-check waits', async () => {
+    const msg = (id: string, hidden?: boolean): ChatMessage => ({
+      id, sender: 'P', text: 't', timestamp: new Date(0), isOutgoing: false, isSystem: false, raw: 't', mentions: [],
+      ...(hidden ? { hidden } : {}),
+    });
+    let s: ReturnType<typeof store>;
+    const hass = makeHass({
+      onWs: (m) => {
+        // Between the two chunks an older page arrives, already marked by the server.
+        if ((m.ids as string[])[0] === 'm0') s._messages = [msg('old1', true), ...s._messages];
+        return { hidden: [], hidden_count: 1 };
+      },
+    });
+    s = store(hass);
+    s._messages = Array.from({ length: 1200 }, (_, i) => msg(`m${i}`));
+    await s.refreshHidden();
+    expect(hass.calls).toHaveLength(2);
+    expect(s.messages.find((m: ChatMessage) => m.id === 'old1')?.hidden).toBe(true);
+    s.destroy();
+  });
 });
 
 // ─── chat page ──────────────────────────────────────────────────────

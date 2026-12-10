@@ -114,8 +114,11 @@ export class MessageStore {
         result.hidden.forEach((id) => hidden.add(id));
         hiddenCount = result.hidden_count;
       }
+      // Only update the messages that were checked: any that arrived while
+      // waiting came from the server already marked.
+      const checked = new Set(ids);
       for (const m of this._messages) {
-        if (m.id.startsWith('rt_') || m.id.startsWith('optimistic_')) continue;
+        if (!checked.has(m.id)) continue;
         if (hidden.has(m.id)) m.hidden = true;
         else delete m.hidden;
       }
