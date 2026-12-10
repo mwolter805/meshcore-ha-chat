@@ -134,14 +134,14 @@ describe('describeSendFailure', () => {
   });
 
   it('says no reason was given when there is no message', () => {
-    expect(describeSendFailure({})).toBe('Not sent. No reason was given.');
-    expect(describeSendFailure({ message: '   ' })).toBe('Not sent. No reason was given.');
-    expect(describeSendFailure(sendFailureInfoFromError(undefined))).toBe('Not sent. No reason was given.');
+    expect(describeSendFailure({})).toBe('Not sent.');
+    expect(describeSendFailure({ message: '   ' })).toBe('Not sent.');
+    expect(describeSendFailure(sendFailureInfoFromError(undefined))).toBe('Not sent.');
   });
 
   it('does not show the text of a JavaScript error raised inside the panel', () => {
     for (const bad of [new Error('Invalid channel index'), new TypeError('x is undefined'), 'plain string']) {
-      expect(describeSendFailure(sendFailureInfoFromError(bad))).toBe('Not sent. No reason was given.');
+      expect(describeSendFailure(sendFailureInfoFromError(bad))).toBe('Not sent.');
     }
   });
 });

@@ -36,6 +36,7 @@ CONF_FLOOD_SCOPES_UPSTREAM: Final = "flood_scopes"
 # subscribe to from __init__.py.
 EVENT_MESHCORE_MESSAGE: Final = "meshcore_message"
 EVENT_MESHCORE_DELIVERY_UPDATE: Final = "meshcore_delivery_update"
+EVENT_MESHCORE_MESSAGE_SEND_FAILED: Final = "meshcore_message_send_failed"
 EVENT_MESHCORE_CONNECTED: Final = "meshcore_connected"
 EVENT_MESHCORE_DISCONNECTED: Final = "meshcore_disconnected"
 

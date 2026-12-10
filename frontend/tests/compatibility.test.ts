@@ -17,11 +17,11 @@ describe('message compatibility', () => {
     let callback: any;
     let release: (unsub: () => void) => void = () => {};
     let unsubscribed = 0;
-    s._hass = { connection: { subscribeEvents: (cb: any) => { callback = cb; return new Promise(resolve => { release = resolve; }); } } };
+    s._hass = { connection: { subscribeMessage: (cb: any) => { callback = cb; return new Promise(resolve => { release = resolve; }); } } };
     s._active = true; s._entityId = 'old';
     const subscribing = s._subscribeRealtime('old');
     s._stopUpdates(); s._entityId = 'new';
-    callback({ data: { entity_id: 'old', sender_name: 'Peer', message: 'late', timestamp: '2026-10-30T12:00:00Z' } });
+    callback({ event_type: 'meshcore_message', data: { entity_id: 'old', sender_name: 'Peer', message: 'late', timestamp: '2026-10-30T12:00:00Z' } });
     expect(s.messages).toHaveLength(0);
     release(() => { unsubscribed++; });
     await subscribing;

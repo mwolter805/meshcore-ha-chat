@@ -3,11 +3,11 @@ import type {
   ChatMessage,
   DeliveryStatus,
   HomeAssistant,
-  HassEvent,
   StoredMessage,
 } from '../types';
 import { generateId, extractMentions, toClientMessage, deriveFloodScope } from './message-parser';
 import { getMessagesAround } from '../api';
+import { subscribeRelay, type RelayEvent } from './event-relay';
 import {
   CHANNEL_PREFIX_REGEX,
   FETCH_MAX_RETRIES,
@@ -660,44 +660,35 @@ export class MessageStore {
     if (!this._hass) return;
     const generation = this._realtimeGeneration;
 
-    const unsubs: Array<() => void> = [];
-
-    try {
-      // meshcore_message — incoming & outgoing messages
-      const unsubMsg = await this._hass.connection.subscribeEvents(
-        (event: HassEvent) => {
-          if (generation === this._realtimeGeneration && this._active && this._entityId === entityId && event.data.entity_id === entityId) {
-            this._handleRealtimeMessage(event.data);
-          }
-        },
-        'meshcore_message',
-      );
-      unsubs.push(unsubMsg);
-      if (generation !== this._realtimeGeneration) {
-        unsubs.forEach(fn => fn());
-        return;
-      }
-
-      // meshcore_delivery_update — delivery status updates
-      const unsubDelivery = await this._hass.connection.subscribeEvents(
-        (event: HassEvent) => {
-          if (generation === this._realtimeGeneration && this._active && this._entityId === entityId && event.data.entity_id === entityId) {
-            this._handleDeliveryUpdate(event.data);
-          }
-        },
-        'meshcore_delivery_update',
-      );
-      unsubs.push(unsubDelivery);
-      if (generation !== this._realtimeGeneration) {
-        unsubs.forEach(fn => fn());
-        return;
-      }
-
-      this._realtimeSubscriptions = unsubs;
-    } catch (err) {
-      unsubs.forEach((fn) => fn());
-      throw err;
+    // One relay subscription carries both event types: meshcore_message
+    // (incoming and outgoing messages) and meshcore_delivery_update
+    // (delivery status). It works for every user; administrators fall
+    // back to Home Assistant's own feed if the relay is missing.
+    const unsub = await subscribeRelay(
+      this._hass,
+      ['meshcore_message', 'meshcore_delivery_update'],
+      { entity_id: entityId, entry_id: this._config.entry_id },
+      (event: RelayEvent) => {
+        if (
+          generation !== this._realtimeGeneration ||
+          !this._active ||
+          this._entityId !== entityId ||
+          event.data.entity_id !== entityId
+        ) {
+          return;
+        }
+        if (event.event_type === 'meshcore_message') {
+          this._handleRealtimeMessage(event.data);
+        } else if (event.event_type === 'meshcore_delivery_update') {
+          this._handleDeliveryUpdate(event.data);
+        }
+      },
+    );
+    if (generation !== this._realtimeGeneration) {
+      unsub();
+      return;
     }
+    this._realtimeSubscriptions = [unsub];
   }
 
   /**
@@ -707,7 +698,7 @@ export class MessageStore {
    */
   private _handleRealtimeMessage(eventData: Record<string, unknown>): void {
     if (eventData.entry_id && this._config.entry_id && eventData.entry_id !== this._config.entry_id) return;
-    const sender = String(eventData.sender_name || eventData.sender || eventData.pubkey_prefix || eventData.contact_public_key || 'Unknown');
+    const sender = String(eventData.sender_name || eventData.sender || eventData.pubkey_prefix || 'Unknown');
     const text = (eventData.message ?? eventData.text) as string;
     const author = (eventData.author as string | null | undefined) ?? undefined;
     const signature = (eventData.signature as string | undefined) || undefined;

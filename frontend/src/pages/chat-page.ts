@@ -6,7 +6,15 @@ import { UnreadController, markReadTailKey, pillLabel } from '../chat/unread-con
 import { buildRenderItems } from '../chat/message-parser';
 import { discoverChannelEntity, discoverContactEntity } from '../chat/entity-resolver';
 import { sendDirectMessage, sendChannelMessage } from '../api';
-import { describeSendFailure, sendFailureInfoFromError } from '../chat/send-failure';
+import {
+  describeSendFailure,
+  describeSendFailedEvent,
+  failureMatchesSend,
+  sendFailureInfoFromError,
+  type PendingSend,
+  type SendFailedEvent,
+} from '../chat/send-failure';
+import { subscribeRelay } from '../chat/event-relay';
 import {
   AT_BOTTOM_THRESHOLD_PX,
   LAZY_LOAD_TRIGGER_PX,
@@ -66,6 +74,109 @@ export class ChatPage extends LitElement {
     if (!queue?.length) return;
     this._inputText = queue.shift()!;
     if (!queue.length) this._failedDrafts.delete(key);
+  }
+
+  private _queueFailedDraft(context: string, text: string) {
+    const queue = this._failedDrafts.get(context) ?? [];
+    queue.push(text);
+    this._failedDrafts.set(context, queue);
+    if (context === this._draftContext()) this._restoreFailedDraft();
+  }
+
+  // ── Failed-send notices relayed from the parent integration ──────────
+  // One subscription for the life of this element, outside the
+  // per-conversation message store. `_relayToken` guards against a second
+  // subscription: it changes when the element is disconnected, and a
+  // subscribe that resolves after that is undone at once.
+  private _relayStarted = false;
+  private _relayToken = 0;
+  private _relayUnsub: (() => void) | null = null;
+  /** The send waiting for the parent's answer, if any (sends are one at a time). */
+  private _pendingSend: (PendingSend & {
+    optimisticId: string;
+    context: string;
+    text: string;
+    startedAt: number;
+    handled: boolean;
+  }) | null = null;
+  /** Recent failure notices that matched no pending send; bounded by size and age. */
+  private _failureBuffer: Array<{ data: SendFailedEvent; at: number }> = [];
+  private static readonly FAILURE_BUFFER_MAX = 20;
+  private static readonly FAILURE_BUFFER_MAX_AGE_MS = 15_000;
+
+  private _startFailureRelay() {
+    // A pending Lit update can run after the element was removed; never
+    // subscribe for an element that is not on the page.
+    if (this._relayStarted || !this.hass || !this.isConnected) return;
+    this._relayStarted = true;
+    const token = this._relayToken;
+    subscribeRelay(
+      this.hass,
+      ['meshcore_message_send_failed'],
+      // No entry filter: the panel can switch entries while this element
+      // lives, so the entry is compared per send instead.
+      {},
+      (event) => this._onSendFailedEvent(event.data as SendFailedEvent),
+    )
+      .then((unsub) => {
+        if (token !== this._relayToken) {
+          unsub();
+        } else {
+          this._relayUnsub = unsub;
+        }
+      })
+      .catch(() => {
+        // No live failure notice (for example for a user who cannot use the
+        // relay yet). A refused send still shows its reason from the service
+        // call itself. Not retried: `hass` changes on every state update.
+      });
+  }
+
+  private _stopFailureRelay() {
+    this._relayToken++;
+    this._relayStarted = false;
+    this._relayUnsub?.();
+    this._relayUnsub = null;
+  }
+
+  private _onSendFailedEvent(data: SendFailedEvent) {
+    const send = this._pendingSend;
+    if (send && !send.handled && failureMatchesSend(data, send)) {
+      this._applySendFailed(send, data);
+      return;
+    }
+    const now = Date.now();
+    this._failureBuffer = this._failureBuffer
+      .filter((item) => now - item.at <= ChatPage.FAILURE_BUFFER_MAX_AGE_MS)
+      .slice(-(ChatPage.FAILURE_BUFFER_MAX - 1));
+    this._failureBuffer.push({ data, at: now });
+  }
+
+  private _applySendFailed(
+    send: NonNullable<ChatPage['_pendingSend']>,
+    data: SendFailedEvent,
+  ) {
+    send.handled = true;
+    // Raw error text reaches administrators only; it goes to the console,
+    // never into the bubble.
+    if (data.detail) console.error('meshcore-ha reported a send failure:', data.reason, data.detail);
+    this._messageStore?.markOptimisticFailed(send.optimisticId, describeSendFailedEvent(data));
+    this._queueFailedDraft(send.context, send.text);
+  }
+
+  /** Apply a buffered notice that arrived before its send was waiting for it. */
+  private _applyBufferedFailure(send: NonNullable<ChatPage['_pendingSend']>) {
+    const now = Date.now();
+    const found = this._failureBuffer.find(
+      (item) =>
+        now - item.at <= ChatPage.FAILURE_BUFFER_MAX_AGE_MS &&
+        item.at >= send.startedAt - 1000 &&
+        failureMatchesSend(item.data, send),
+    );
+    if (found) {
+      this._failureBuffer = this._failureBuffer.filter((item) => item !== found);
+      this._applySendFailed(send, found.data);
+    }
   }
   @state() private _viewportNarrow = false;
   private _mediaQuery: MediaQueryList | null = null;
@@ -497,6 +608,7 @@ export class ChatPage extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this._startFailureRelay();
     if (this.config && !this._messageStore) {
       this._messageStore = new MessageStore(this.config);
       this._messageStore.setOnChange(() => this.requestUpdate());
@@ -538,6 +650,7 @@ export class ChatPage extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._stopFailureRelay();
     if (this._messageStore) {
       this._messageStore.destroy();
       this._messageStore = null;
@@ -562,6 +675,7 @@ export class ChatPage extends LitElement {
   }
 
   updated(changedProperties: Map<string, unknown>) {
+    if (changedProperties.has('hass') && this.hass) this._startFailureRelay();
     if (changedProperties.has('hass') && this.hass && this._messageStore) {
       this._messageStore.setHass(this.hass);
     }
@@ -613,6 +727,19 @@ export class ChatPage extends LitElement {
       }
     }
     if (changedProperties.has('selectedId')) {
+      this._onConversationSelected();
+    } else if (
+      changedProperties.has('hass')
+      && this.selectedId
+      && this._conversationResolved
+      && !this._currentEntityId
+      && this._discoverEntityForSelected()
+    ) {
+      // The conversation was opened before its message entity existed (the
+      // parent creates it when the first message to or from the contact
+      // arrives after Home Assistant starts). Now that it exists, resolve
+      // the conversation again so live updates start. While the entity is
+      // still missing this costs one search of the states per update.
       this._onConversationSelected();
     }
     // Late-arriving `lastRead` re-anchor. Handles the fresh-panel-load
@@ -1117,6 +1244,19 @@ export class ChatPage extends LitElement {
     }
   }
 
+  /** The selected conversation's message entity, or null if it does not exist (yet). */
+  private _discoverEntityForSelected(): string | null {
+    if (!this.selectedId || !this.hass || !this.config) return null;
+    const conversation = this.conversations.find((c) => {
+      if ('pubkey_prefix' in c) return (c as Contact).pubkey_prefix === this.selectedId;
+      return String((c as Channel).channel_idx) === this.selectedId;
+    });
+    if (!conversation) return null;
+    return 'pubkey_prefix' in conversation
+      ? discoverContactEntity(this.hass, this.config, (conversation as Contact).pubkey_prefix)
+      : discoverChannelEntity(this.hass, this.config, (conversation as Channel).channel_idx);
+  }
+
   private async _sendMessage() {
     if (this._sending || !this._inputText.trim() || !this.selectedId || !this.hass || !this.config) {
       return;
@@ -1141,6 +1281,18 @@ export class ChatPage extends LitElement {
         optimisticId = this._messageStore.addOptimisticMessage(this.config.node_name, text);
         // Always scroll to bottom after sending
         this._pendingScroll = 'bottom';
+        // Register the send before the call, so a failure notice that arrives
+        // while the call is still open finds it. No fixed wait afterwards.
+        this._pendingSend = {
+          kind: this._isContact() ? 'direct' : 'channel',
+          target: selectedId,
+          entryId,
+          optimisticId,
+          context,
+          text,
+          startedAt: Date.now(),
+          handled: false,
+        };
       }
 
       // Send via service.
@@ -1163,20 +1315,23 @@ export class ChatPage extends LitElement {
           this._getActiveChannelScope() ?? undefined,
         );
       }
-      if (optimisticId) store?.confirmOptimisticMessage(optimisticId);
+      const pending = this._pendingSend;
+      if (pending && !pending.handled) this._applyBufferedFailure(pending);
+      if (optimisticId && !pending?.handled) store?.confirmOptimisticMessage(optimisticId);
     } catch (err) {
       console.error('Failed to send message:', err);
-      if (optimisticId) {
-        store?.markOptimisticFailed(
-          optimisticId,
-          describeSendFailure(sendFailureInfoFromError(err)),
-        );
+      // A failure notice may already have marked this send; keep its reason.
+      if (!this._pendingSend?.handled) {
+        if (optimisticId) {
+          store?.markOptimisticFailed(
+            optimisticId,
+            describeSendFailure(sendFailureInfoFromError(err)),
+          );
+        }
+        this._queueFailedDraft(context, text);
       }
-      const queue = this._failedDrafts.get(context) ?? [];
-      queue.push(text);
-      this._failedDrafts.set(context, queue);
-      if (context === this._draftContext()) this._restoreFailedDraft();
     } finally {
+      this._pendingSend = null;
       this._sending = false;
       if (context === this._draftContext()) this._restoreFailedDraft();
     }

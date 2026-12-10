@@ -10,15 +10,31 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 - **Room posts show who wrote them (#69).** In a room server conversation, each post now shows its author's name instead of the room's name. If the author is not one of your contacts, it shows "Unknown" and the first characters of their key. This needs meshcore-ha v3.0.6 or newer. With older versions, rooms look as before. This was checked with simulated room posts only, not with a real room server. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 - **Search shows who wrote a room post.** In a room server conversation, search results show the writer instead of the room's name, and searching for a writer's name finds their posts. Like the room names above, this was checked with simulated room posts only, not with a real room server.
 - **A message that could not be sent now says why.** When meshcore-ha refuses a send because there has been too much recent traffic, the failed message shows "Not sent: too much recent traffic. Try again in about N seconds." A message that is too long says how many bytes it has and how many are allowed. Any other reason meshcore-ha gives is shown the same way. Your text still goes back into the box. Home Assistant's own pop-up for this is turned off, so you see one notice instead of two. The wording is English only.
+- **A message that meshcore-ha could not send is now marked as not sent (meshcore-ha 3.0.0 and newer).** Before, meshcore-ha reported most failures (the radio refused the message, the contact was not found, the radio was not connected, an unexpected error) only in its log, and Chat showed the message as sent. Now the message is marked failed with a short reason, and your text goes back into the box. For an unexpected error the line reads "May not have been sent. Check before sending again." Every user sees it, not only administrators. Administrators can read the technical error text in the browser's developer console.
+- **New messages and delivery updates now appear live for users who are not administrators.** Home Assistant lets only administrators receive these events directly, so other users waited for the panel's 30-second check. Chat now passes them on through a new command, `meshcore_chat/subscribe_events`. It carries only fields that every Chat user can already read in the conversation. Administrators use the same command, and if it is missing (for example after an update, before Home Assistant is restarted) they fall back to Home Assistant's own feed.
 
 ### Fixed
 
 - **The battery tile showed "—%" for a node with no battery.** From meshcore-ha 3.0.6, a node on mains power reports an unknown battery level. The tile is now hidden for it, as the panel header already did. If the radio is disconnected, the tile stays and shows "—%".
 - **A tracked device could show as offline between polls.** From meshcore-ha 3.0.6, the parent can poll a node less often when many nodes are tracked. Chat's own online check now uses the same poll interval as meshcore-ha. This only matters when the device's Online sensor is not available.
 - **A renamed "Online" sensor stopped the Devices tab from showing a device's online state.** Chat now finds the sensor by its internal ID, so renaming the sensor or the tracked device no longer breaks the link.
-- **Not tested on a real radio.** The reason line under a failed message, the battery tile and the device status changes were checked against recorded or simulated data only, not on a real radio.
+- **A direct message did not show up live in a conversation that was already open.** After Home Assistant starts, meshcore-ha creates the message entity for a contact only when the first message to or from that contact arrives. If you opened the conversation before that, Chat had nothing to listen to and the received messages stayed hidden until you left the conversation and came back. Chat now notices when the entity appears and starts listening at once.
+- **The channel list and the unread badges did not update live for users who are not administrators, and the panel logged errors.** Home Assistant lets only administrators listen to those events directly, so for everyone else the panel's request was refused and went unhandled. The panel now gets the three events (channel list changed, channel removed, unread counts changed) through Chat's own relay, falls back to Home Assistant's event feed for an administrator when the relay is missing, and ignores a refused request.
 - **Buttons on the Nodes page ran off a narrow screen (#71).** They now wrap onto a second row. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this fix.
 - **A conversation shows "1 new" for a message you already read.** When a message arrived while you were reading at the bottom of a conversation, it was not marked as read. After you switched to another conversation, the first one showed an unread badge for that message. Messages that arrive while you are at the bottom are now marked as read.
+
+Not tested on a real radio. These changes were checked against recorded or simulated data only:
+
+- the reason line under a failed message
+- the "not sent" notices
+- the live updates for users who are not administrators
+- the battery tile
+- the device status changes
+- the Devices tab finding a renamed "Online" sensor
+- the fix for a direct-message conversation that did not update live until it was reopened
+- the fix for the channel list and unread badges not updating live for users who are not administrators
+
+Known limits of the "not sent" notice: it carries no message text, so it is matched to your message by the contact or channel. If two people send to the same contact or channel at the same moment, one person's failure could mark the other person's message. A send to a radio that Chat does not know about gives no notice. After an update, until Home Assistant has been restarted, a failure that the radio integration reports without an error still shows as sent. For an unexpected error the notice says "May not have been sent", because the message may already have gone out.
 
 ### Maintenance
 

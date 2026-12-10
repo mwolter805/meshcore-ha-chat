@@ -98,6 +98,13 @@ function makeConfig(overrides: Partial<PanelConfig> = {}): PanelConfig {
   };
 }
 
+/** Every `subscribeMessage` call the mock hass received, for relay tests. */
+const relayCalls: Array<{
+  cb: (event: unknown) => void;
+  msg: Record<string, unknown>;
+  unsubscribed: number;
+}> = [];
+
 function makeMockHass(): HomeAssistant {
   return {
     states: {},
@@ -115,7 +122,11 @@ function makeMockHass(): HomeAssistant {
       subscribeMessage: async <_T>(
         _cb: (event: _T) => void,
         _msg: Record<string, unknown>,
-      ): Promise<() => void> => () => {},
+      ): Promise<() => void> => {
+        const call = { cb: _cb as (event: unknown) => void, msg: _msg, unsubscribed: 0 };
+        relayCalls.push(call);
+        return () => { call.unsubscribed++; };
+      },
     },
     themes: { darkMode: false },
     language: 'en',
@@ -1001,12 +1012,12 @@ describe('explicit send rejection recovery', () => {
     p._conversationResolved = true;
     await p._sendMessage();
     const failed = p._messageStore!.messages.filter(m => m.deliveryStatus?.status === 'failed');
-    expect(failed[0].failureReason).toBe('Not sent. No reason was given.');
+    expect(failed[0].failureReason).toBe('Not sent.');
     expect(spy.mock.calls.some(call => call.some(arg => arg instanceof TypeError && arg.message === 'x is undefined'))).toBe(true);
     spy.mockRestore();
   });
 
-  it('says no reason was given when the send fails with no message', async () => {
+  it('says only "Not sent." when the send fails with no message', async () => {
     const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
     const p = priv(page);
     vi.mocked(api.sendChannelMessage).mockRejectedValueOnce(undefined);
@@ -1014,7 +1025,7 @@ describe('explicit send rejection recovery', () => {
     p._conversationResolved = true;
     await p._sendMessage();
     const failed = p._messageStore!.messages.filter(m => m.deliveryStatus?.status === 'failed');
-    expect(failed[0].failureReason).toBe('Not sent. No reason was given.');
+    expect(failed[0].failureReason).toBe('Not sent.');
     expect(p._inputText).toBe('silent failure');
   });
 
@@ -1025,6 +1036,248 @@ describe('explicit send rejection recovery', () => {
     await p._sendMessage();
     expect(p._messageStore!.messages.some(m => m.deliveryStatus?.status === 'failed')).toBe(false);
     expect(p._inputText).toBe('');
+  });
+});
+
+// A contact's message entity is created by the parent only when the first
+// message to or from that contact arrives after Home Assistant starts. A
+// conversation opened before that has no entity, and must pick it up when it
+// appears instead of staying blind until it is reopened.
+describe('contact conversation whose message entity appears later', () => {
+  const entityId = 'binary_sensor.meshcore_aa_b2c3d4_messages';
+
+  it('resolves the entity when it appears and starts live updates for it', async () => {
+    relayCalls.length = 0;
+    const resolver = await import('../src/chat/entity-resolver');
+    vi.mocked(resolver.discoverContactEntity).mockReturnValue(null);
+    try {
+      const contact = { pubkey_prefix: 'b2c3d4e5f6a7', name: 'Contact' } as unknown as Channel;
+      const page = await mountChatPage({ selectedId: 'b2c3d4e5f6a7', conversations: [contact] });
+      const p = priv(page);
+      expect(p._currentEntityId).toBeNull();
+      expect(relayCalls.some((c) => c.msg.entity_id === entityId)).toBe(false);
+
+      vi.mocked(resolver.discoverContactEntity).mockReturnValue(entityId);
+      page.hass = { ...page.hass, states: { ...page.hass?.states } } as unknown as HomeAssistant;
+      await page.updateComplete;
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(p._currentEntityId).toBe(entityId);
+      expect(relayCalls.some((c) => c.msg.entity_id === entityId)).toBe(true);
+    } finally {
+      vi.mocked(resolver.discoverContactEntity).mockImplementation(
+        (_hass: unknown, _config: unknown, prefix: string) =>
+          `binary_sensor.meshcore_aa_${prefix.substring(0, 6)}_messages`,
+      );
+    }
+  });
+
+  it('keeps looking while the entity is missing and does not re-resolve once it is found', async () => {
+    const resolver = await import('../src/chat/entity-resolver');
+    const discover = vi.mocked(resolver.discoverContactEntity);
+    discover.mockReturnValue(null);
+    try {
+      const contact = { pubkey_prefix: 'b2c3d4e5f6a7', name: 'Contact' } as unknown as Channel;
+      const page = await mountChatPage({ selectedId: 'b2c3d4e5f6a7', conversations: [contact] });
+      page.hass = { ...page.hass } as unknown as HomeAssistant;
+      await page.updateComplete;
+      expect(priv(page)._currentEntityId).toBeNull();
+
+      discover.mockReturnValue(entityId);
+      page.hass = { ...page.hass } as unknown as HomeAssistant;
+      await page.updateComplete;
+      expect(priv(page)._currentEntityId).toBe(entityId);
+
+      const callsAfterFound = discover.mock.calls.length;
+      page.hass = { ...page.hass } as unknown as HomeAssistant;
+      await page.updateComplete;
+      expect(discover.mock.calls.length).toBe(callsAfterFound);
+    } finally {
+      discover.mockImplementation(
+        (_hass: unknown, _config: unknown, prefix: string) =>
+          `binary_sensor.meshcore_aa_${prefix.substring(0, 6)}_messages`,
+      );
+    }
+  });
+});
+
+// ─── Failed-send notices relayed from the parent ─────────────────────────
+describe('relayed send-failed notice', () => {
+  const sendFailed = (data: Record<string, unknown>) => ({
+    event_type: 'meshcore_message_send_failed',
+    data: { timestamp: 1, ...data },
+  });
+  const activeRelays = () => relayCalls.filter((c) => c.unsubscribed === 0);
+
+  beforeEach(() => {
+    relayCalls.length = 0;
+  });
+
+  /** Start a send that stays open until `finish` is called. */
+  function openSend(p: PrivateChatPage, text: string, kind: 'channel' | 'direct' = 'channel') {
+    let finish: () => void = () => {};
+    const open = new Promise<void>((resolve) => { finish = resolve; });
+    const mocked = kind === 'channel' ? api.sendChannelMessage : api.sendDirectMessage;
+    vi.mocked(mocked).mockReturnValueOnce(open as never);
+    p._inputText = text;
+    p._conversationResolved = true;
+    const done = p._sendMessage();
+    return { finish, done };
+  }
+
+  it('subscribes once through the relay command, for any user', async () => {
+    await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+    const calls = relayCalls.filter((c) => c.msg.events && (c.msg.events as string[]).includes('meshcore_message_send_failed'));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].msg.type).toBe('meshcore_chat/subscribe_events');
+    expect(calls[0].msg.events).toEqual(['meshcore_message_send_failed']);
+  });
+
+  it('marks the waiting send failed with the warning for an unexpected error and restores the text', async () => {
+    const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+    const p = priv(page);
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { finish, done } = openSend(p, 'maybe sent');
+    const relay = relayCalls.find((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'))!;
+    relay.cb(sendFailed({ reason: 'send_failed', message_type: 'channel', channel_idx: 0, detail: 'boom' }));
+    finish();
+    await done;
+    expect(spy.mock.calls.some((call) => call.includes('boom'))).toBe(true);
+    spy.mockRestore();
+    const failed = p._messageStore!.messages.filter((m) => m.deliveryStatus?.status === 'failed');
+    expect(failed).toHaveLength(1);
+    expect(failed[0].failureReason).toBe('May not have been sent. Check before sending again.');
+    expect(failed[0].failureReason).not.toContain('boom');
+    expect(p._inputText).toBe('maybe sent');
+  });
+
+  it('matches a direct message by the exact quoted key prefix only', async () => {
+    const page = await mountChatPage({ selectedId: 'ab12cd34ef56', conversations: [] });
+    const p = priv(page);
+    const { finish, done } = openSend(p, 'hello', 'direct');
+    const relay = relayCalls.find((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'))!;
+    relay.cb(sendFailed({ reason: 'contact_not_found', message_type: 'direct', target: "public key 'ab12cd'" }));
+    expect(p._messageStore!.messages.some((m) => m.deliveryStatus?.status === 'failed')).toBe(false);
+    relay.cb(sendFailed({ reason: 'contact_not_found', message_type: 'direct', target: "public key 'ab12cd34ef56'" }));
+    finish();
+    await done;
+    const failed = p._messageStore!.messages.filter((m) => m.deliveryStatus?.status === 'failed');
+    expect(failed[0].failureReason).toBe('Not sent: this contact is not in the contact list.');
+    expect(p._inputText).toBe('hello');
+  });
+
+  it('ignores a notice for another entry, another channel or another kind', async () => {
+    const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+    const p = priv(page);
+    const { finish, done } = openSend(p, 'stays sent');
+    const relay = relayCalls.find((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'))!;
+    relay.cb(sendFailed({ reason: 'not_connected', message_type: 'channel', channel_idx: 0, entry_id: 'other-entry' }));
+    relay.cb(sendFailed({ reason: 'not_connected', message_type: 'channel', channel_idx: 3 }));
+    relay.cb(sendFailed({ reason: 'not_connected', message_type: 'direct', target: "public key '0'" }));
+    finish();
+    await done;
+    expect(p._messageStore!.messages.some((m) => m.deliveryStatus?.status === 'failed')).toBe(false);
+    expect(p._inputText).toBe('');
+  });
+
+  it('leaves a refused send to the service error, which has the exact reason', async () => {
+    const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+    const p = priv(page);
+    let fail: (e: unknown) => void = () => {};
+    vi.mocked(api.sendChannelMessage).mockReturnValueOnce(
+      new Promise<void>((_resolve, reject) => { fail = reject; }) as never,
+    );
+    p._inputText = 'too chatty';
+    p._conversationResolved = true;
+    const done = p._sendMessage();
+    const relay = relayCalls.find((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'))!;
+    relay.cb(sendFailed({ reason: 'traffic_policy', message_type: 'channel', channel_idx: 0, detail: 'x' }));
+    fail(new ServiceCallError('Failed', {
+      serviceMessage: refusal.message,
+      translationKey: refusal.translation_key,
+      translationPlaceholders: refusal.translation_placeholders,
+    }));
+    await done;
+    const failed = p._messageStore!.messages.filter((m) => m.deliveryStatus?.status === 'failed');
+    expect(failed).toHaveLength(1);
+    expect(failed[0].failureReason).toBe('Not sent: too much recent traffic. Try again in about 119 seconds.');
+    expect(p._inputText).toBe('too chatty');
+  });
+
+  it('applies a notice that arrived just before the send was registered', async () => {
+    const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+    const p = priv(page);
+    const relay = relayCalls.find((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'))!;
+    relay.cb(sendFailed({ reason: 'not_connected', message_type: 'channel', channel_idx: 0 }));
+    p._inputText = 'early notice';
+    p._conversationResolved = true;
+    vi.mocked(api.sendChannelMessage).mockResolvedValueOnce(undefined);
+    await p._sendMessage();
+    const failed = p._messageStore!.messages.filter((m) => m.deliveryStatus?.status === 'failed');
+    expect(failed[0].failureReason).toBe('Not sent: the radio is not connected.');
+  });
+
+  it('keeps the buffer small and drops old notices', async () => {
+    const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+    const p = priv(page) as unknown as { _failureBuffer: unknown[] };
+    const relay = relayCalls.find((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'))!;
+    for (let i = 0; i < 60; i++) {
+      relay.cb(sendFailed({ reason: 'not_connected', message_type: 'channel', channel_idx: 9 }));
+    }
+    expect(p._failureBuffer.length).toBeLessThanOrEqual(20);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.now() + 20_000);
+      relay.cb(sendFailed({ reason: 'not_connected', message_type: 'channel', channel_idx: 9 }));
+      expect(p._failureBuffer).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('unsubscribes when the panel disconnects, even before the subscribe resolves', async () => {
+    const hass = makeMockHass();
+    const el = document.createElement('meshcore-chat-page') as ChatPage;
+    el.hass = hass;
+    el.config = makeConfig();
+    el.conversations = [makeChannel(0)];
+    el.unread = new UnreadController();
+    document.body.appendChild(el);
+    el.remove();
+    await new Promise((r) => setTimeout(r, 0));
+    const mine = relayCalls.filter((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'));
+    expect(mine).toHaveLength(1);
+    expect(mine[0].unsubscribed).toBe(1);
+  });
+
+  it('makes no subscription when a pending update runs on an element that is not on the page', () => {
+    const el = document.createElement('meshcore-chat-page') as ChatPage;
+    el.hass = makeMockHass();
+    el.config = makeConfig();
+    // Lit can still run `updated` after the element was removed.
+    (el as unknown as { updated(changed: Map<string, unknown>): void }).updated(
+      new Map<string, unknown>([['hass', undefined]]),
+    );
+    const mine = relayCalls.filter((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'));
+    expect(mine).toHaveLength(0);
+  });
+
+  it('holds exactly one subscription after the element is reconnected', async () => {
+    const el = document.createElement('meshcore-chat-page') as ChatPage;
+    el.hass = makeMockHass();
+    el.config = makeConfig();
+    el.conversations = [makeChannel(0)];
+    el.unread = new UnreadController();
+    document.body.appendChild(el);
+    await new Promise((r) => setTimeout(r, 0));
+    el.remove();
+    document.body.appendChild(el);
+    await new Promise((r) => setTimeout(r, 0));
+    const mine = relayCalls.filter((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'));
+    expect(mine.filter((c) => c.unsubscribed === 0)).toHaveLength(1);
+    el.remove();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(activeRelays().filter((c) => (c.msg.events as string[])?.includes('meshcore_message_send_failed'))).toHaveLength(0);
   });
 });
 //
