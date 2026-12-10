@@ -15,7 +15,7 @@ The panel lives in the HA sidebar under **MeshCore Chat**. It opens to the **Cha
 - **Chat** — channels, DMs, message history, cross-conversation search, and per-message route popups (click any message bubble for Copy / Reply, plus the route metadata: hop sequence, SNR, RSSI, and exact receive timestamp).
 - **Devices** — per-device sensor cards for every managed repeater and client, plus action buttons (Flood Advert, Sync Clock, Req Telemetry, Req Status, Issue Command, Reboot).
 - **Nodes** — full network discovery view. Every node the companion has heard, filterable by Added vs Discovered and by node type.
-- **Settings** — your companion's profile, radio configuration, location source, identity, and a local Issue Command launcher. The companion card shows the same rich sensor tiles managed devices get (battery, signal, radio activity, message counts) plus a diagnostics table — but only once you enable **Self Diagnostics** in the upstream meshcore integration's options (it's off by default; the tiles self-hide until then). Those entities are created by the upstream integration; the chat panel only renders them.
+- **Settings** — your companion's profile, radio configuration, location source, identity, and a local Issue Command launcher. The companion card shows the same rich sensor tiles managed devices get (battery, signal, radio activity, message counts) plus a diagnostics table — but only once you enable **Self Diagnostics** in the upstream meshcore integration's options (it's off by default; the tiles self-hide until then). Those entities are created by the upstream integration; the chat panel only renders them. The **Chat** card at the bottom sets the chat order: **Latest activity** (the default) lists channels, then direct messages, each with the newest messages first, and **Fixed order** keeps the order the radio gives; each browser and the phone app keep their own choice.
 
 The header carries a device switcher (when more than one upstream `meshcore` config entry is present) plus a connection status indicator. If the badge says **Offline**, the companion radio isn't talking to HA — fix that in the upstream integration before the chat panel can do anything useful.
 
@@ -38,7 +38,7 @@ The actions below are restricted to users with **administrator** rights on your 
 | Devices tab → Issue Command | Send any command to a managed remote device |
 | Manage → Contacts | Add / Remove / Block · Clear Discovered |
 | Manage → Channels | Add / Edit / Remove (incl. channel-key changes) |
-| Devices → neighbor table | Remove neighbor · Cleanup stale neighbors |
+| Devices → neighbor table | Remove neighbor |
 | Node detail → Trace | Run a path trace (sends packets, costs mesh airtime) |
 
 This is enforced at the WebSocket layer, not just the UI — a hand-crafted WS request from a non-admin user is rejected the same way.
@@ -62,7 +62,7 @@ To promote one:
 
 The Discovered → Added flip happens on the device, not just in HA. Other peers learn about your additions implicitly via mesh advertising; you don't need to coordinate with anyone.
 
-To go the other way, click **Remove** on an Added contact's row in the same dialog. The contact comes off the device's contact list immediately, but **the conversation tile and its message history stay in the Chat sidebar until the upstream `meshcore` integration is restarted** — that's because the underlying `binary_sensor.meshcore_<name>_messages` entity isn't auto-deleted on contact removal. Restart the integration (Settings → Devices & Services → MeshCore → ⋮ → Reload) to clear the stale tile. The contact stays Discovered as long as the companion keeps hearing it; if it falls quiet for long enough you can clear it from the **Nodes** tab via **Cleanup stale**.
+To go the other way, click **Remove** on an Added contact's row in the same dialog. The contact comes off the device's contact list immediately, but **the conversation tile and its message history stay in the Chat sidebar until the upstream `meshcore` integration is restarted** — that's because the underlying `binary_sensor.meshcore_<name>_messages` entity isn't auto-deleted on contact removal. Restart the integration (Settings → Devices & Services → MeshCore → ⋮ → Reload) to clear the stale tile. The contact stays Discovered as long as the companion keeps hearing it; if it falls quiet for long enough you can clear it from the **Nodes** tab via **Clear Stale**.
 
 The same flow is available from the **Nodes** tab: click any Discovered node tile, then **Add Contact** in the detail dialog.
 

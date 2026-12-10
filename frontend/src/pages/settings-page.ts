@@ -9,6 +9,7 @@ import {
   setLocationSource,
 } from '../api';
 import type { IdentityFlowStep, SetDeviceConfigRenameResult } from '../api';
+import { ChatOrderController, CHAT_ORDER, CHAT_ORDER_OPTIONS } from '../components/chat-settings';
 import '../components/confirm-dialog';
 import '../components/command-dialog';
 import '../components/sensor-tile';
@@ -135,6 +136,9 @@ export class SettingsPage extends LitElement {
   // Status toast
   @state() private _statusMessage: { text: string; type: 'success' | 'error' } | null = null;
   private _statusMessageTimeout: number | null = null;
+
+  // This browser's "Chat order" setting (the Chat card).
+  private _chatOrder = new ChatOrderController(this);
 
   constructor() {
     super();
@@ -749,64 +753,72 @@ export class SettingsPage extends LitElement {
   }
 
   render() {
+    let statusMessage = null;
+
     if (this._loading) {
-      return html`
-        <div class="settings-page">
-          <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--secondary-text-color);">
+      statusMessage = html`
+          <div style="display: flex; align-items: center; justify-content: center; padding: 32px; color: var(--secondary-text-color);">
             <div style="display: flex; align-items: center; gap: 8px;">
               <div class="loading-spinner"></div>
               <span>Loading settings...</span>
             </div>
           </div>
-        </div>
       `;
-    }
-
-    if (this._error) {
-      return html`
-        <div class="settings-page">
+    } else if (this._error) {
+      statusMessage = html`
           <div style="padding: 16px; color: var(--error-color); font-size: 14px;">
             ${this._error}
           </div>
-        </div>
       `;
+    } else if (!this._deviceConfig) {
+      statusMessage = html`<div>No device config loaded</div>`;
     }
 
-    if (!this._deviceConfig) {
-      return html`<div>No device config loaded</div>`;
-    }
-
+    // The Chat card holds this browser's own settings, so it is shown even
+    // while the radio's settings load or after they fail.
     return html`
       <div class="settings-page">
-        <div class="settings-container">
-          <!-- Companion Device Card (full width at top) -->
-          ${this.selectedDevice ? this._renderCompanionCard() : nothing}
 
-          <!-- Two-column grid for settings cards -->
-          <div class="settings-grid">
-            <!-- Companion Information -->
-            <div class="device-section">
-              <div class="card-title">General</div>
-              ${this._renderDeviceInfo()}
+        ${ statusMessage ? html`
+          <div class="settings-container">
+            ${statusMessage}
+            <div class="settings-grid">
+              ${this._renderChatCard()}
             </div>
+          </div>
+        ` : html`
+          <div class="settings-container">
+            <!-- Companion Device Card (full width at top) -->
+            ${this.selectedDevice ? this._renderCompanionCard() : nothing}
 
-            <!-- Radio & RF Settings -->
-            <div class="device-section">
-              <div class="card-title">Radio</div>
-              ${this._renderRadioSettings()}
+            <!-- Two-column grid for settings cards -->
+            <div class="settings-grid">
+
+              <!-- Companion Information -->
+              <div class="device-section">
+                <div class="card-title">General</div>
+                ${this._renderDeviceInfo()}
+              </div>
+
+              <!-- Radio & RF Settings -->
+              <div class="device-section">
+                <div class="card-title">Radio</div>
+                ${this._renderRadioSettings()}
+              </div>
+
+              <!-- Location -->
+              <div class="device-section">
+                <div class="card-title">Location</div>
+                ${this._renderLocation()}
+              </div>
+
+              <!-- This browser's chat settings -->
+              ${this._renderChatCard()}
+
             </div>
-
-            <!-- Location -->
-            <div class="device-section">
-              <div class="card-title">Location</div>
-              ${this._renderLocation()}
-            </div>
-
-
 
           </div>
-
-        </div>
+        `}
       </div>
 
       <!-- Modals & Dialogs -->
@@ -1241,6 +1253,35 @@ export class SettingsPage extends LitElement {
 
       <div style="margin-top: 12px; padding: 8px; background: rgba(0, 0, 0, 0.02); border-radius: 6px; font-size: 12px; color: var(--secondary-text-color);">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 4px;"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>Radio changes require device reboot to take effect
+      </div>
+    `;
+  }
+
+  private _renderChatCard() {
+    const current = this._chatOrder.value;
+    return html`
+      <div class="device-section">
+        <div class="card-title">Chat</div>
+        <div class="section-row">
+          <div class="form-group-inline">
+            <label class="form-label" for="chat-order-select">Chat order</label>
+            <select
+              id="chat-order-select"
+              class="form-select"
+              .value=${current}
+              @change=${(e: Event) => {
+                const value = (e.target as HTMLSelectElement).value;
+                this._chatOrder.set(value === CHAT_ORDER.FIXED ? CHAT_ORDER.FIXED : CHAT_ORDER.RECENT);
+              }}>
+              ${CHAT_ORDER_OPTIONS.map(
+                (opt) => html`<option value=${opt.value} ?selected=${opt.value === current}>${opt.label}</option>`,
+              )}
+            </select>
+            <div style="font-size: 11px; color: var(--secondary-text-color); margin-top: 4px;">
+              How conversations are ordered in the chat list. Saved in this browser only.
+            </div>
+          </div>
+        </div>
       </div>
     `;
   }

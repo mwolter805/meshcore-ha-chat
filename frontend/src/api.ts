@@ -609,6 +609,7 @@ export async function removeContact(
 export interface UnreadCountsResponse {
   unread: Record<string, number>;
   last_read: Record<string, string>;
+  last_message_at?: Record<string, string>;
 }
 
 /**
@@ -631,8 +632,9 @@ export async function getUnreadAndLastRead(
     return {
       unread: result.unread || {},
       last_read: result.last_read || {},
+      last_message_at: result.last_message_at || {},
     };
-  } catch { return { unread: {}, last_read: {} }; }
+  } catch { return { unread: {}, last_read: {}, last_message_at: {} }; }
 }
 
 export async function getUnreadCounts(

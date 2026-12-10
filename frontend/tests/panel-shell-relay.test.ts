@@ -98,6 +98,20 @@ describe('panel shell event subscriptions', () => {
     expect(loadUnread).toHaveBeenCalledTimes(1);
   });
 
+  it('does not reload the counts for the open conversation\'s own unread event, but does for another', async () => {
+    // So with "Latest activity" the open conversation keeps its place in the
+    // list until the next refresh (see conversation-list-sort.test.ts).
+    const m = makeHass({ relay: 'ok', events: 'refused' });
+    const panel = await mountPanel(m.hass);
+    const loadUnread = vi.fn();
+    (panel as unknown as { _loadUnreadCounts: () => void })._loadUnreadCounts = loadUnread;
+    (panel as unknown as { _activeChatEntityId: string | null })._activeChatEntityId = 'binary_sensor.open_messages';
+    m.relayCalls[0].cb({ event_type: 'meshcore_unread_updated', data: { entity_id: 'binary_sensor.open_messages' } });
+    expect(loadUnread).not.toHaveBeenCalled();
+    m.relayCalls[0].cb({ event_type: 'meshcore_unread_updated', data: { entity_id: 'binary_sensor.other_messages' } });
+    expect(loadUnread).toHaveBeenCalledTimes(1);
+  });
+
   it('reloads the device data when a relayed channel event names the selected entry', async () => {
     const m = makeHass({ relay: 'ok', events: 'refused' });
     const panel = await mountPanel(m.hass);

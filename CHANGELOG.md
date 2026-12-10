@@ -2,7 +2,26 @@
 
 All notable changes to **MeshCore Chat for Home Assistant** are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) loosely; entries are most-recent-first.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-10
+
+### Tested with
+
+- **meshcore-ha v3.0.6** on a live installation, with one unreleased change: removing a repeater's neighbor sensors also clears their long-term statistics. Chat has a command to remove stale neighbors that goes through that code, but the panel does not offer it and it was not used in this test. Older meshcore-ha versions were not checked for this release.
+- **Home Assistant** 2026.12.1 on a live installation, and 2026.10.4 in tests.
+- **meshcore_py** 2.3.23.
+- On a real radio: the new chat order moving a conversation at the next unread refresh, the Settings "Chat" card switching between "Latest activity" and "Fixed order" without a reload, and the unread badges.
+
+### Requirements
+
+These are the same as meshcore-ha v3.0.6 itself requires.
+
+- Home Assistant 2025.6.0 or newer.
+- meshcore-ha: checked with v3.0.6. Newer and older versions were not checked for this release.
+- MeshCore Chat installs no Python packages of its own. It uses two that meshcore-ha installs: `meshcore` (the meshcore_py library) 2.3.11 or newer, and `pynacl` 1.5.0 or newer.
+
+### Changed
+
+- **Chats are now listed by latest activity.** The chat list puts the channels and the direct messages with the newest messages first. Channels stay above direct messages. This is the new default for everyone. To keep the old order, open **Settings**, find the **Chat** card at the bottom and set **Chat order** to **Fixed order**. Each browser and the phone app keep their own setting, so change it on each one you use. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change (#70).
 
 ### Added
 
@@ -46,6 +65,7 @@ Known limits of the "not sent" notice: it carries no message text, so it is matc
 - Dependabot no longer proposes Babel 8. The build's Babel plugin for rollup does not support Babel 8 yet.
 - The tools that build and test the panel (rollup and its plugins, vitest 5) and the GitHub Actions the checks use are updated, from Dependabot's pull requests #59, #60, #62, #64 and #73. The panel file that ships is byte for byte the same.
 - Build tools updated (Babel 7.29.17); the shipped panel is slightly smaller and behaves the same.
+- The integration now lists a category, `"categories": ["messaging_notifications.chat_apps"]`, so Home Assistant and HACS can group it with other chat apps.
 
 ## [0.3.2] - 2026-11-13
 
