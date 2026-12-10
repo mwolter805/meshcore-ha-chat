@@ -291,7 +291,10 @@ def _panel_fields(function_name: str, next_name: str) -> set[str]:
 def test_message_whitelist_covers_every_field_the_panel_reads():
     read = _panel_fields("_handleRealtimeMessage", "private _debouncedFetch")
     assert read, "found no field reads: the panel source layout changed"
-    allowed = ws_api._RELAY_EVENT_FIELDS["meshcore_message"]
+    # ``hidden`` is not copied from the event: the relay adds it itself
+    # when a spam rule hides the message (see test_spam_filter.py).
+    allowed = ws_api._RELAY_EVENT_FIELDS["meshcore_message"] | {"hidden"}
+    assert "hidden" not in ws_api._RELAY_EVENT_FIELDS["meshcore_message"]
     assert read <= allowed, f"panel reads fields the relay drops: {sorted(read - allowed)}"
 
 
