@@ -2,19 +2,21 @@
 
 All notable changes to **MeshCore Chat for Home Assistant** are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) loosely; entries are most-recent-first.
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-12-10
 
 ### Tested with
 
-- **meshcore-ha v3.0.6.** Older meshcore-ha versions were not checked for this release.
-- **Home Assistant** 2026.10.4 in tests.
+- **meshcore-ha v3.0.6** on a live installation, with one unreleased change: removing a repeater's neighbor sensors also clears their long-term statistics. Chat's "Cleanup stale" for neighbors goes through that code; it was not used in this test. Older meshcore-ha versions were not checked for this release.
+- **Home Assistant** 2026.12.1 on a live installation, and 2026.10.4 in tests.
+- **meshcore_py** 2.3.23.
+- On a real radio: the new chat order moving a conversation at the next unread refresh, the Settings "Chat" card switching between "Latest activity" and "Fixed order" without a reload, and the unread badges.
 
 ### Requirements
 
 These are the same as meshcore-ha v3.0.6 itself requires.
 
 - Home Assistant 2025.6.0 or newer.
-- meshcore-ha v2.7.0 or newer. Only v3.0.6 was checked for this release.
+- meshcore-ha v3.0.6. Older versions were not checked for this release.
 - MeshCore Chat installs no Python packages of its own. It uses two that meshcore-ha installs: `meshcore` (the meshcore_py library) 2.3.11 or newer, and `pynacl` 1.5.0 or newer.
 
 ### Changed
@@ -48,7 +50,6 @@ Not tested on a real radio. These changes were checked against recorded or simul
 - the device status changes
 - the Devices tab finding a renamed "Online" sensor
 - the fix for a direct-message conversation that did not update live until it was reopened
-- the chat order
 
 Known limits of the "not sent" notice: it carries no message text, so it is matched to your message by the contact or channel. If two people send to the same contact or channel at the same moment, one person's failure could mark the other person's message. A send to a radio that Chat does not know about gives no notice. After an update, until Home Assistant has been restarted, a failure that the radio integration reports without an error still shows as sent. For an unexpected error the notice says "May not have been sent", because the message may already have gone out.
 
