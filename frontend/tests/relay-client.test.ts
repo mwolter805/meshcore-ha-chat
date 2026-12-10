@@ -6,7 +6,7 @@ import {
   failureMatchesSend,
   type PendingSend,
 } from '../src/chat/send-failure';
-import { MessageStore } from '../src/chat/message-store';
+import { MessageStore, SPAM_RULES_UPDATED_EVENT } from '../src/chat/message-store';
 import type { HomeAssistant, PanelConfig } from '../src/types';
 
 function hassWith(connection: Record<string, unknown>): HomeAssistant {
@@ -158,7 +158,7 @@ describe('message store live updates through the relay', () => {
     let callback: (e: RelayEvent) => void = () => {};
     s._hass = hassWith({
       subscribeMessage: async (cb: (e: RelayEvent) => void, msg: Record<string, unknown>) => {
-        callback = cb;
+        if ((msg.events as string[]).includes('meshcore_message')) callback = cb;
         sent.push(msg);
         return () => {};
       },
@@ -166,11 +166,19 @@ describe('message store live updates through the relay', () => {
     s._active = true;
     s._entityId = 'chan-1';
     await s._subscribeRealtime('chan-1');
-    expect(sent).toHaveLength(1);
+    // Messages and delivery updates in one subscription; the spam-rule
+    // event in its own, so an older backend that does not know it cannot
+    // refuse the first.
+    expect(sent).toHaveLength(2);
     expect(sent[0]).toMatchObject({
       type: RELAY_COMMAND,
       events: ['meshcore_message', 'meshcore_delivery_update'],
       entity_id: 'chan-1',
+      entry_id: 'radio-a',
+    });
+    expect(sent[1]).toEqual({
+      type: RELAY_COMMAND,
+      events: [SPAM_RULES_UPDATED_EVENT],
       entry_id: 'radio-a',
     });
     callback({
@@ -190,8 +198,8 @@ describe('message store live updates through the relay', () => {
     const s = relayStore();
     let callback: (e: RelayEvent) => void = () => {};
     s._hass = hassWith({
-      subscribeMessage: async (cb: (e: RelayEvent) => void) => {
-        callback = cb;
+      subscribeMessage: async (cb: (e: RelayEvent) => void, msg: Record<string, unknown>) => {
+        if ((msg.events as string[]).includes('meshcore_delivery_update')) callback = cb;
         return () => {};
       },
     });

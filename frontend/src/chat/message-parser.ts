@@ -169,6 +169,7 @@ export function toClientMessage(stored: StoredMessage): ChatMessage {
     repeaterCount: stored.repeater_count,
     floodScope: stored.flood_scope ?? derived.floodScope,
     regionScope: stored.region_scope ?? derived.regionScope,
+    ...(stored.hidden ? { hidden: true } : {}),
   };
 }
 

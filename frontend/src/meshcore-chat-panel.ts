@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { anyFirmwareUpdate } from './firmware-notice';
 import { subscribeRelay } from './chat/event-relay';
+import { SPAM_RULES_UPDATED_EVENT } from './chat/message-store';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { HomeAssistant, PanelConfig, Contact, Channel, MeshCoreDevice } from './types';
 import type { TraceResult } from './api';
@@ -651,6 +652,16 @@ export class MeshCorePanel extends LitElement {
       },
     ).then(unsubscribe => this._keepSubscription(unsubscribe, generation)).catch(() => {
       // Refused or unavailable for this user: no live channel or unread updates.
+    });
+
+    // Spam rules changed: hidden messages leave or rejoin the unread
+    // counts and the chat order. A separate subscription, because a
+    // backend without the spam filter refuses a list with an unknown event.
+    subscribeRelay(this.hass, [SPAM_RULES_UPDATED_EVENT], {}, (event) => {
+      const data = event.data as { entry_id?: string };
+      if (data?.entry_id === this._selectedEntryId) this._loadUnreadCounts();
+    }).then(unsubscribe => this._keepSubscription(unsubscribe, generation)).catch(() => {
+      // Older backend: counts catch up on the next unread update.
     });
 
     if (!this.hass.connection.subscribeEvents) return;

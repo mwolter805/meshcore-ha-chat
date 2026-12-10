@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { HomeAssistant } from '../types';
 import { type SearchResult } from '../api';
@@ -17,6 +17,15 @@ export class MessageSearch extends LitElement {
   @property({ type: String }) entryId?: string;
   @property({ type: String }) entityId?: string;
   @property({ type: String }) meshNodeName?: string;
+  /** Also find messages that spam rules hide (the chat's eye button is on). */
+  @property({ type: Boolean }) includeHidden = false;
+
+  updated(changed: PropertyValues) {
+    // The eye button changed: run the same search again.
+    if (changed.has('includeHidden') && changed.get('includeHidden') !== undefined && this._hasSearched) {
+      void this._doSearch();
+    }
+  }
 
   constructor() {
     super();
@@ -164,6 +173,10 @@ export class MessageSearch extends LitElement {
       background: rgba(0, 0, 0, 0.02);
     }
 
+    .result-item.hidden-result {
+      opacity: 0.5;
+    }
+
     .result-meta {
       display: flex;
       align-items: center;
@@ -303,7 +316,7 @@ export class MessageSearch extends LitElement {
     const highlightedText = this._highlightQuery(result.text);
 
     return html`
-      <div class="result-item" @click=${() => this._onResultClick(result)}>
+      <div class="result-item ${result.hidden ? 'hidden-result' : ''}" @click=${() => this._onResultClick(result)}>
         <div class="result-meta">
           <span class="result-sender">${resolveMessageAuthor(result)}</span>
           <span class="result-conversation">${result.conversation_name}</span>
@@ -368,6 +381,9 @@ export class MessageSearch extends LitElement {
         entity_id: this.entityId,
         limit: 100,
       };
+      // Sent only when on: a backend without the spam filter refuses
+      // unknown fields.
+      if (this.includeHidden) msg.include_hidden = true;
       // Date filters: send naive local-time ISO strings (no `Z` suffix) to
       // match the server's stored format (datetime.now().isoformat()).
       // Using .toISOString() here would convert to UTC and break the

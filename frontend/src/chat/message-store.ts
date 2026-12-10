@@ -6,7 +6,7 @@ import type {
   StoredMessage,
 } from '../types';
 import { generateId, extractMentions, toClientMessage, deriveFloodScope } from './message-parser';
-import { getMessagesAround } from '../api';
+import { checkHidden, getMessagesAround } from '../api';
 import { subscribeRelay, type RelayEvent } from './event-relay';
 import {
   CHANNEL_PREFIX_REGEX,
@@ -17,6 +17,8 @@ import {
 const POLL_INTERVAL_MS = 30_000;
 /** Poll interval when API is erroring */
 const ERROR_POLL_INTERVAL_MS = 60_000;
+/** Fired by the backend when a radio's spam rules change. */
+export const SPAM_RULES_UPDATED_EVENT = 'meshcore_chat_spam_rules_updated';
 
 /**
  * Manages message fetching from the persistent message store, real-time
@@ -73,8 +75,48 @@ export class MessageStore {
   private _newMessagesWhileAway = 0;
   private _userAtBottom = false;
 
+  // Spam filter: how many messages of this conversation the radio's hide
+  // rules hide (whole conversation, from the backend; drives the dot on the
+  // show-hidden icon). Hidden messages arrive marked ``hidden``.
+  private _hiddenCount = 0;
+
   constructor(config: PanelConfig) {
     this._config = config;
+  }
+
+  /** Messages in this conversation that spam rules hide. */
+  get hiddenCount(): number {
+    return this._hiddenCount;
+  }
+
+  private _takeHiddenCount(result: { hidden_count?: number }): void {
+    if (typeof result.hidden_count === 'number') this._hiddenCount = result.hidden_count;
+  }
+
+  /**
+   * Re-check which loaded messages are hidden, after the rules changed.
+   * Updates the messages in place, so the list keeps its scroll position.
+   */
+  async refreshHidden(): Promise<void> {
+    const entityId = this._entityId;
+    if (!this._hass || !entityId) return;
+    const ids = this._messages
+      .filter((m) => !m.id.startsWith('rt_') && !m.id.startsWith('optimistic_'))
+      .map((m) => m.id);
+    try {
+      const result = await checkHidden(this._hass, entityId, ids);
+      if (this._entityId !== entityId) return;
+      const hidden = new Set(result.hidden);
+      for (const m of this._messages) {
+        if (m.id.startsWith('rt_') || m.id.startsWith('optimistic_')) continue;
+        if (hidden.has(m.id)) m.hidden = true;
+        else delete m.hidden;
+      }
+      this._hiddenCount = result.hidden_count;
+      this._notify();
+    } catch {
+      // An older backend without the command: the next fetch catches up.
+    }
   }
 
   get messages(): ChatMessage[] {
@@ -217,6 +259,7 @@ export class MessageStore {
     this._loadingNewer = false;
     this._newMessagesWhileAway = 0;
     this._userAtBottom = false;
+    this._hiddenCount = 0;
 
     if (!entityId) {
       this._active = false;
@@ -317,10 +360,12 @@ export class MessageStore {
       const result = await this._hass.callWS<{
         messages: StoredMessage[];
         has_more: boolean;
+        hidden_count?: number;
       }>(msg);
 
       const older = result.messages.map(toClientMessage);
       this._hasOlderMessages = result.has_more;
+      this._takeHiddenCount(result);
 
       // Deduplicate against existing messages
       const existingIds = new Set(this._messages.map((m) => m.id));
@@ -394,10 +439,12 @@ export class MessageStore {
       const result = await this._hass.callWS<{
         messages: StoredMessage[];
         has_more: boolean;
+        hidden_count?: number;
       }>(msg);
 
       const newer = result.messages.map(toClientMessage);
       this._hasNewerMessages = result.has_more;
+      this._takeHiddenCount(result);
 
       // Strip rt_ versions of the freshly-stored messages, then dedup.
       const newerIds = new Set(newer.map((m) => m.id));
@@ -517,6 +564,7 @@ export class MessageStore {
       const result = await this._hass.callWS<{
         messages: StoredMessage[];
         has_more: boolean;
+        hidden_count?: number;
       }>({
         type: 'meshcore_chat/get_stored_messages',
         entity_id: entityId,
@@ -525,6 +573,7 @@ export class MessageStore {
 
       const fetched = result.messages.map(toClientMessage);
       this._hasOlderMessages = result.has_more;
+      this._takeHiddenCount(result);
 
       // Merge: keep rt_ and optimistic messages that don't yet have a store match
       const fetchedIds = new Set(fetched.map((m) => m.id));
@@ -598,6 +647,7 @@ export class MessageStore {
       const fetched = result.messages.map(toClientMessage);
       this._hasOlderMessages = result.has_more_before;
       this._hasNewerMessages = result.has_more_after;
+      this._takeHiddenCount(result);
 
       // Same merge policy as _fetchMessages — see comment block in
       // that method. Anything that's not a stored, optimistic, or
@@ -689,6 +739,36 @@ export class MessageStore {
       return;
     }
     this._realtimeSubscriptions = [unsub];
+
+    // Spam rules changed for this radio: re-check the loaded messages.
+    // A separate subscription, because a backend without the spam filter
+    // refuses the whole list when one event is unknown to it.
+    const entryId = this._config.entry_id;
+    if (!entryId) return;
+    try {
+      const unsubRules = await subscribeRelay(
+        this._hass,
+        [SPAM_RULES_UPDATED_EVENT],
+        { entry_id: entryId },
+        (event: RelayEvent) => {
+          if (
+            generation !== this._realtimeGeneration ||
+            !this._active ||
+            event.data.entry_id !== entryId
+          ) {
+            return;
+          }
+          void this.refreshHidden();
+        },
+      );
+      if (generation !== this._realtimeGeneration) {
+        unsubRules();
+        return;
+      }
+      this._realtimeSubscriptions.push(unsubRules);
+    } catch {
+      // Older backend: hidden state updates on the next fetch instead.
+    }
   }
 
   /**
@@ -803,6 +883,8 @@ export class MessageStore {
       if (!alreadyExists) {
         const mentions = extractMentions(displayText);
         const rxLogData = eventData.rx_log_data as Array<Record<string, unknown>> | undefined;
+        // The relay marks a message that a spam rule hides.
+        const hidden = eventData.hidden === true;
 
         const msg: ChatMessage = {
           id,
@@ -820,10 +902,13 @@ export class MessageStore {
           // already carries rx_log_data; the debounced store refetch
           // reconciles to the hoisted top-level value otherwise.
           ...deriveFloodScope(rxLogData),
+          ...(hidden ? { hidden: true } : {}),
         };
 
         this._messages.push(msg);
         this._messages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+
+        if (hidden) this._hiddenCount++;
 
         // When the user is scrolled away from the
         // bottom (or there are unloaded newer messages on disk), tick
@@ -833,7 +918,8 @@ export class MessageStore {
         // mid-conversation and a fresh real-time event appears in the
         // bottom strip of the buffer — the user may be scrolled near
         // bottom but still NOT at the conversation's actual newest.
-        if (!this._userAtBottom || this._hasNewerMessages) {
+        // A hidden message is not news: it never ticks the counter.
+        if (!hidden && (!this._userAtBottom || this._hasNewerMessages)) {
           this._newMessagesWhileAway++;
         }
 
@@ -992,7 +1078,9 @@ export class MessageStore {
       const result = await this._hass.callWS<{
         messages: StoredMessage[];
         has_more: boolean;
+        hidden_count?: number;
       }>(msg);
+      this._takeHiddenCount(result);
 
       if (result.messages.length === 0) {
         this._error = null;

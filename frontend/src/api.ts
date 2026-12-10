@@ -8,6 +8,7 @@ import type {
   NeighborInfo,
   StoredMessage,
   FloodScopes,
+  SpamRule,
 } from './types';
 import { ServiceCallError } from './service-call-error';
 
@@ -447,23 +448,6 @@ export async function getNeighbors(
 }
 
 /**
- * Get blocked contacts.
- */
-export async function getBlockedContacts(
-  hass: HomeAssistant,
-  entryId?: string,
-): Promise<Contact[]> {
-  try {
-    const msg: Record<string, unknown> = { type: 'meshcore_chat/get_blocked_contacts' };
-    if (entryId) msg.entry_id = entryId;
-    const result = await hass.callWS<{ contacts: Contact[] }>(msg);
-    return result.contacts || [];
-  } catch {
-    return [];
-  }
-}
-
-/**
  * Trace result — returned by traceContact().
  *
  * The backend sends a send_trace SDK command and waits for a TRACE_DATA event
@@ -524,27 +508,62 @@ export async function traceContact(
   return hass.callWS<TraceResult>(msg);
 }
 
-/**
- * Toggle contact blocked status.
- */
-export async function toggleBlockContact(
+// ─── Spam filter ─────────────────────────────────────────────────────────
+//
+// Rules hide messages in the panel; they never change stored messages and
+// block nothing on the radio. ``entryId`` is the radio's (upstream meshcore)
+// entry id. Saving and deleting are for administrators only; errors reject
+// with Home Assistant's ``{code, message}`` so the caller can show why.
+
+export interface SpamRulesResponse {
+  rules: SpamRule[];
+  limits: { max_rules: number; max_pattern_length: number };
+}
+
+export function getSpamRules(hass: HomeAssistant, entryId: string): Promise<SpamRulesResponse> {
+  return hass.callWS<SpamRulesResponse>({ type: 'meshcore_chat/get_spam_rules', entry_id: entryId });
+}
+
+export function saveSpamRule(
   hass: HomeAssistant,
-  publicKey: string,
-  blocked: boolean,
-  entryId?: string,
-): Promise<{ success: boolean }> {
-  try {
-    const msg: Record<string, unknown> = {
-      type: 'meshcore_chat/set_contact_blocked',
-      public_key: publicKey,
-      blocked,
-    };
-    if (entryId) msg.entry_id = entryId;
-    const result = await hass.callWS<{ success: boolean }>(msg);
-    return result;
-  } catch {
-    return { success: false };
+  entryId: string,
+  rule: { ruleId?: string; field?: SpamRule['field']; pattern?: string; exactSender?: string; enabled?: boolean },
+): Promise<{ rule: SpamRule }> {
+  const msg: Record<string, unknown> = { type: 'meshcore_chat/save_spam_rule', entry_id: entryId };
+  if (rule.ruleId) msg.rule_id = rule.ruleId;
+  if (rule.exactSender !== undefined) {
+    msg.exact_sender = rule.exactSender;
+  } else {
+    msg.pattern = rule.pattern ?? '';
+    if (rule.field) msg.field = rule.field;
   }
+  if (rule.enabled !== undefined) msg.enabled = rule.enabled;
+  return hass.callWS<{ rule: SpamRule }>(msg);
+}
+
+export function deleteSpamRule(
+  hass: HomeAssistant,
+  entryId: string,
+  ruleId: string,
+): Promise<{ success: boolean }> {
+  return hass.callWS<{ success: boolean }>({
+    type: 'meshcore_chat/delete_spam_rule',
+    entry_id: entryId,
+    rule_id: ruleId,
+  });
+}
+
+/** Which of ``ids`` are hidden now, and how many in the whole conversation. */
+export function checkHidden(
+  hass: HomeAssistant,
+  entityId: string,
+  ids: string[],
+): Promise<{ hidden: string[]; hidden_count: number }> {
+  return hass.callWS<{ hidden: string[]; hidden_count: number }>({
+    type: 'meshcore_chat/check_hidden',
+    entity_id: entityId,
+    ids: ids.slice(-1000),
+  });
 }
 
 /**
@@ -677,6 +696,8 @@ export interface MessagesAroundResponse {
   has_more_before: boolean;
   has_more_after: boolean;
   anchor_found: boolean;
+  /** Hidden messages in the whole conversation (absent from older backends). */
+  hidden_count?: number;
 }
 
 /**
@@ -957,6 +978,8 @@ export interface SearchResult {
   timestamp: string;
   entity_id: string;
   conversation_name: string;
+  /** True when a spam rule hides it (only sent when hidden ones were asked for). */
+  hidden?: boolean;
 }
 
 export async function searchStoredMessages(

@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { ChatMessage, MessageGroup, DeliveryStatus } from '../types';
 import { formatTimestamp } from '../chat/message-parser';
 import { attachDialogA11y } from '../utils/dialog-a11y';
+import { HIDE_ICON_PATH } from '../utils/icons';
 
 /**
  * Generate a deterministic color from a string (e.g., pubkey prefix).
@@ -21,6 +22,8 @@ export class MessageBubble extends LitElement {
   @property({ type: Object }) group?: MessageGroup;
   @property({ type: Object }) message?: ChatMessage;
   @property({ type: String }) timestampFormat: 'relative' | 'time' | 'datetime' = 'relative';
+  /** True for administrators: offers "Hide this sender". */
+  @property({ type: Boolean }) canHide = false;
 
   @state() private _selectedMessage: ChatMessage | null = null;
 
@@ -105,6 +108,10 @@ export class MessageBubble extends LitElement {
 
     .bubble + .bubble {
       margin-top: 2px;
+    }
+
+    .bubble.hidden-msg {
+      opacity: 0.45;
     }
 
     .bubble.incoming {
@@ -334,6 +341,8 @@ export class MessageBubble extends LitElement {
       incoming: !msg.isOutgoing && !msg.isSystem,
       outgoing: msg.isOutgoing,
       system: msg.isSystem,
+      // Shown only while "show hidden messages" is on: dimmed.
+      'hidden-msg': msg.hidden === true,
     };
 
     const statusLabel = msg.isOutgoing && msg.deliveryStatus ? this._getStatusLabel(msg.deliveryStatus) : '';
@@ -476,6 +485,13 @@ export class MessageBubble extends LitElement {
                 </button>
               `
             : html``}
+          ${this.canHide && !msg.isOutgoing && !msg.isSystem && replyTarget && !msg.hidden
+            ? html`
+                <button class="message-dialog-action" @click=${() => this._hideSender(replyTarget)}>
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 4px;"><path d="${HIDE_ICON_PATH}"/></svg>Hide this sender
+                </button>
+              `
+            : html``}
           ${authorLabel
             ? html`
                 <div style=${footerStyle}>
@@ -521,6 +537,18 @@ export class MessageBubble extends LitElement {
       document.execCommand('copy');
       document.body.removeChild(textarea);
     }
+    this._selectedMessage = null;
+  }
+
+  /** Ask the chat page to save a rule that hides this exact sender name. */
+  private _hideSender(sender: string) {
+    this.dispatchEvent(
+      new CustomEvent('hide-sender', {
+        detail: { sender },
+        bubbles: true,
+        composed: true,
+      }),
+    );
     this._selectedMessage = null;
   }
 
