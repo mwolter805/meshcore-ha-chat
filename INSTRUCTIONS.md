@@ -38,7 +38,7 @@ The actions below are restricted to users with **administrator** rights on your 
 | Devices tab → Issue Command | Send any command to a managed remote device |
 | Manage → Contacts | Add / Remove / Block · Clear Discovered |
 | Manage → Channels | Add / Edit / Remove (incl. channel-key changes) |
-| Devices → neighbor table | Remove neighbor · Cleanup stale neighbors |
+| Devices → neighbor table | Remove neighbor |
 | Node detail → Trace | Run a path trace (sends packets, costs mesh airtime) |
 
 This is enforced at the WebSocket layer, not just the UI — a hand-crafted WS request from a non-admin user is rejected the same way.
@@ -62,7 +62,7 @@ To promote one:
 
 The Discovered → Added flip happens on the device, not just in HA. Other peers learn about your additions implicitly via mesh advertising; you don't need to coordinate with anyone.
 
-To go the other way, click **Remove** on an Added contact's row in the same dialog. The contact comes off the device's contact list immediately, but **the conversation tile and its message history stay in the Chat sidebar until the upstream `meshcore` integration is restarted** — that's because the underlying `binary_sensor.meshcore_<name>_messages` entity isn't auto-deleted on contact removal. Restart the integration (Settings → Devices & Services → MeshCore → ⋮ → Reload) to clear the stale tile. The contact stays Discovered as long as the companion keeps hearing it; if it falls quiet for long enough you can clear it from the **Nodes** tab via **Cleanup stale**.
+To go the other way, click **Remove** on an Added contact's row in the same dialog. The contact comes off the device's contact list immediately, but **the conversation tile and its message history stay in the Chat sidebar until the upstream `meshcore` integration is restarted** — that's because the underlying `binary_sensor.meshcore_<name>_messages` entity isn't auto-deleted on contact removal. Restart the integration (Settings → Devices & Services → MeshCore → ⋮ → Reload) to clear the stale tile. The contact stays Discovered as long as the companion keeps hearing it; if it falls quiet for long enough you can clear it from the **Nodes** tab via **Clear Stale**.
 
 The same flow is available from the **Nodes** tab: click any Discovered node tile, then **Add Contact** in the detail dialog.
 

@@ -6,7 +6,7 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 
 ### Tested with
 
-- **meshcore-ha v3.0.6** on a live installation, with one unreleased change: removing a repeater's neighbor sensors also clears their long-term statistics. Chat's "Cleanup stale" for neighbors goes through that code; it was not used in this test. Older meshcore-ha versions were not checked for this release.
+- **meshcore-ha v3.0.6** on a live installation, with one unreleased change: removing a repeater's neighbor sensors also clears their long-term statistics. Chat has a command to remove stale neighbors that goes through that code, but the panel does not offer it and it was not used in this test. Older meshcore-ha versions were not checked for this release.
 - **Home Assistant** 2026.12.1 on a live installation, and 2026.10.4 in tests.
 - **meshcore_py** 2.3.23.
 - On a real radio: the new chat order moving a conversation at the next unread refresh, the Settings "Chat" card switching between "Latest activity" and "Fixed order" without a reload, and the unread badges.
@@ -16,7 +16,7 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 These are the same as meshcore-ha v3.0.6 itself requires.
 
 - Home Assistant 2025.6.0 or newer.
-- meshcore-ha v3.0.6. Older versions were not checked for this release.
+- meshcore-ha: checked with v3.0.6. Newer and older versions were not checked for this release.
 - MeshCore Chat installs no Python packages of its own. It uses two that meshcore-ha installs: `meshcore` (the meshcore_py library) 2.3.11 or newer, and `pynacl` 1.5.0 or newer.
 
 ### Changed
