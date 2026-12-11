@@ -52,6 +52,25 @@ export const panelStyles = css`
     --warn-bg: var(--meshcore-warn-bg, rgba(255, 152, 0, 0.18));
     --bad-bg:  var(--meshcore-bad-bg,  rgba(244, 67, 54, 0.18));
     --info-bg: var(--meshcore-info-bg, rgba(33, 150, 243, 0.18));
+
+
+    --rgb-client-color:      var(--rgb-meshcore-client,      56, 142, 60);
+    --rgb-repeater-color:    var(--rgb-meshcore-repeater,    245, 124, 0);
+    --rgb-room-server-color: var(--rgb-meshcore-room-server, 123, 31, 162);
+    --rgb-sensor-color:      var(--rgb-meshcore-sensor,      69, 90, 100);
+    --client-color:      rgb(var(--rgb-client-color));
+    --repeater-color:    rgb(var(--rgb-repeater-color));
+    --room-server-color: rgb(var(--rgb-room-server-color));
+    --sensor-color:      rgb(var(--rgb-sensor-color));
+
+    --rgb-client-color-bg:      var(--rgb-meshcore-client-bg,      76, 175, 80);
+    --rgb-repeater-color-bg:    var(--rgb-meshcore-repeater-bg,    255, 152, 0);
+    --rgb-room-server-color-bg: var(--rgb-meshcore-room-server-bg, 156, 39, 176);
+    --rgb-sensor-color-bg:      var(--rgb-meshcore-sensor-bg,      96, 125, 139);
+    --client-color-bg:      rgba(var(--rgb-client-color-bg), 0.15);
+    --repeater-color-bg:    rgba(var(--rgb-repeater-color-bg), 0.15);
+    --room-server-color-bg: rgba(var(--rgb-room-server-color-bg), 0.15);
+    --sensor-color-bg:      rgba(var(--rgb-sensor-color-bg), 0.15);
   }
 
   /* === Panel Layout === */
