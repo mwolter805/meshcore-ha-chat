@@ -197,6 +197,17 @@ function group(msg: Partial<ChatMessage>): MessageGroup {
   return { sender: m.sender, isOutgoing: m.isOutgoing, isSystem: false, messages: [m], startTime: m.timestamp, endTime: m.timestamp };
 }
 
+// The element's markup without Lit's comment markers: a copy with its
+// comment nodes removed, so the comparison sees only what is drawn.
+function markupWithoutComments(el: Element): string {
+  const copy = el.cloneNode(true) as Element;
+  const walker = document.createTreeWalker(copy, NodeFilter.SHOW_COMMENT);
+  const comments: Node[] = [];
+  while (walker.nextNode()) comments.push(walker.currentNode);
+  for (const comment of comments) comment.parentNode?.removeChild(comment);
+  return copy.innerHTML;
+}
+
 async function mountLine(g: MessageGroup, props: { showHops?: boolean; timestampFormat?: 'relative' | 'clock' } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -212,7 +223,7 @@ async function mountLine(g: MessageGroup, props: { showHops?: boolean; timestamp
   const bubble = container.querySelector('meshcore-message-bubble') as HTMLElement & { updateComplete: Promise<unknown> };
   await bubble.updateComplete;
   const line = bubble.shadowRoot!.querySelector('.timestamp') as HTMLElement;
-  return { line, container, html: line.innerHTML.replace(/<!--[^]*?-->/g, '') };
+  return { line, container, html: markupWithoutComments(line) };
 }
 
 describe('the message line', () => {
