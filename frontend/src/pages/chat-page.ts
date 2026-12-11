@@ -295,9 +295,19 @@ export class ChatPage extends LitElement {
       flex-shrink: 0;
     }
 
+    /* A div to wrap the textarea so elements can be positioned over it
+     * such as a character counter
+     */
+    .textarea-wrap {
+      position: relative;
+      flex: 1;
+      display: flex;
+      min-width: 0;
+    }
+
     .input-area textarea {
       flex: 1;
-      padding: 10px 14px;
+      padding: 10px 56px 16px 14px;
       border: 1px solid var(--input-border);
       border-radius: 20px;
       background: var(--chat-bg);
@@ -324,6 +334,35 @@ export class ChatPage extends LitElement {
     .input-area textarea:disabled {
       opacity: 0.5;
       cursor: not-allowed;
+    }
+
+    .char-counter {
+      position: absolute;
+      right: 8px;
+      bottom: 4px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.6;
+      pointer-events: none;
+    }
+
+    .input-area.input-warn textarea {
+      border-color: var(--warning-color, #ff9800);
+      background-color: rgba(var(--rgb-warning-color, 255, 152, 0), 0.1);
+    }
+    .input-warn .char-counter {
+      color: var(--warning-color, #ff9800);
+    }
+
+    .input-area.input-over textarea {
+      border-color: var(--error-color, #f44336);
+      background-color: rgba(var(--rgb-error-color, 244, 67, 54), 0.1);
+    }
+    .input-over .char-counter {
+      color: var(--error-color, #f44336);
+    }
+    .input-area.input-over .send-button {
+      background-color: var(--error-color, #f44336);
     }
 
     .send-button {
@@ -1039,6 +1078,16 @@ export class ChatPage extends LitElement {
       show_date_separators: this.config?.show_date_separators ?? true,
     });
 
+    const encoder = new TextEncoder();
+    const prefixBytes =
+      !this._isContact() && this.config?.node_name
+        ? encoder.encode(`${this.config.node_name}: `).length
+        : 0;
+    const maxBytes = 150 - prefixBytes;
+    const usedBytes = encoder.encode(this._inputText).length;
+    const isNearLimit = usedBytes >= maxBytes - 15;
+    const isOverLimit = usedBytes > maxBytes;
+
     return html`
       <div class="chat-container" @reply-to-sender=${this._onReplyToSender} @hide-sender=${this._onHideSender} @scroll=${this._onChatScroll}>
         ${this._messageStore.loadingOlder
@@ -1084,22 +1133,25 @@ export class ChatPage extends LitElement {
         ${this._renderItemsWithDivider(renderItems)}
         ${this._renderNewMessagesIndicator()}
       </div>
-      <div class="input-area">
-        <textarea
-          placeholder="Type a message..."
-          aria-label="Message text. Press Enter to send, Shift+Enter for newline."
-          .value=${this._inputText}
-          @input=${(e: Event) => {
-            const ta = e.target as HTMLTextAreaElement;
-            this._inputText = ta.value;
-          }}
-          @keydown=${(e: KeyboardEvent) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              this._sendMessage();
-            }
-          }}
-          ?disabled=${this._sending || !this.selectedId}></textarea>
+      <div class="input-area ${isOverLimit ? 'input-over' : isNearLimit ? 'input-warn' : ''}">
+        <div class="textarea-wrap">
+          <textarea
+            placeholder="Type a message..."
+            aria-label="Message text. Press Enter to send, Shift+Enter for newline."
+            .value=${this._inputText}
+            @input=${(e: Event) => {
+              const ta = e.target as HTMLTextAreaElement;
+              this._inputText = ta.value;
+            }}
+            @keydown=${(e: KeyboardEvent) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                this._sendMessage();
+              }
+            }}
+            ?disabled=${this._sending || !this.selectedId}></textarea>
+          <div class="char-counter">${usedBytes}/${maxBytes}</div>
+        </div>
         <button
           class="send-button"
           aria-label="Send message"
