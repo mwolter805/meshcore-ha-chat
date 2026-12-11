@@ -100,10 +100,10 @@ export class NodeDetailDialog extends LitElement {
       flex-shrink: 0;
     }
 
-    .dialog-avatar.repeater { background: #ff9800; }
-    .dialog-avatar.room-server { background: #9c27b0; }
-    .dialog-avatar.sensor { background: #607d8b; }
-    .dialog-avatar.client { background: #4caf50; }
+    .dialog-avatar.repeater { background: var(--repeater-color); }
+    .dialog-avatar.room-server { background: var(--room-server-color); }
+    .dialog-avatar.sensor { background: var(--sensor-color); }
+    .dialog-avatar.client { background: var(--client-color); }
 
     .dialog-title { flex: 1; overflow: hidden; }
 

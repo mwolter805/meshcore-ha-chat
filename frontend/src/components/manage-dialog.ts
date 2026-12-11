@@ -213,14 +213,13 @@ export class ManageDialog extends LitElement {
     }
 
     .filter-chip:hover {
-      border-color: var(--primary-color, #03a9f4);
-      color: var(--primary-color, #03a9f4);
+      color: var(--primary-text-color, #fff);
     }
 
     .filter-chip.active {
-      background: var(--primary-color, #03a9f4);
-      border-color: var(--primary-color, #03a9f4);
-      color: #fff;
+      background: rgba(var(--rgb-primary-color), 0.15);
+      color: var(--primary-color);
+      border-color: rgba(var(--rgb-primary-color), 0.5);
     }
 
     /* Search */

@@ -108,9 +108,9 @@ export class ConversationList extends LitElement {
     }
 
     .filter-btn.active {
-      background: var(--primary-color, #03a9f4);
+      background: rgba(var(--rgb-primary-color), 0.15);
       border-color: var(--primary-color, #03a9f4);
-      color: #fff;
+      color: var(--primary-color, #03a9f4);
     }
 
     .conversation-list {
@@ -163,8 +163,8 @@ export class ConversationList extends LitElement {
       width: 40px;
       height: 40px;
       border-radius: 50%;
-      background: var(--primary-color, #03a9f4);
-      color: #fff;
+      background: rgba(var(--rgb-primary-color), 0.15);
+      color: var(--primary-color);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -174,7 +174,8 @@ export class ConversationList extends LitElement {
     }
 
     .conversation-avatar.channel {
-      background: var(--accent-color, #ff9800);
+      background: rgba(var(--rgb-accent-color), 0.15);
+      color: var(--accent-color);
     }
 
     .conversation-info {
