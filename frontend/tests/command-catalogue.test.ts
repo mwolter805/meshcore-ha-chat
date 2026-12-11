@@ -231,6 +231,15 @@ describe('command dialog sends', () => {
     expect(vi.mocked(executeRemote).mock.calls.map((c) => c[2])).toEqual(['gps period', 'gps period 30m']);
   });
 
+  it('values in the command order even when typed out of order', async () => {
+    await open(false);
+    await choose('region put');
+    await type(1, 'socal');
+    await type(0, 'sandiego');
+    await el._executeCommand();
+    expect(executeRemote).toHaveBeenCalledWith(el.hass, 'rpt1deadbeef', 'region put sandiego socal', 'radio-a');
+  });
+
   it('run_cli_command with the typed text as cmd', async () => {
     await open(true);
     await choose('run_cli_command');

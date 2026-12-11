@@ -574,13 +574,16 @@ export class CommandDialog extends LitElement {
           this._error = 'No target device specified';
           return;
         }
+        // Join values in the command's own parameter order, not the order the
+        // user filled them in: the firmware reads them by position. A value
+        // never touched is left out; one typed and then cleared is sent empty.
         const args = this._paramValues;
         let commandStr = this._selectedCommand.name;
-        if (Object.keys(args).length > 0) {
-          const argStr = Object.entries(args)
-            .map(([, v]) => String(v))
-            .join(' ');
-          commandStr = `${commandStr} ${argStr}`;
+        const values = (this._selectedCommand.params ?? [])
+          .filter((p) => p.name in args)
+          .map((p) => String(args[p.name]));
+        if (values.length > 0) {
+          commandStr = `${commandStr} ${values.join(' ')}`;
         }
         result = await executeRemote(this.hass, this.targetPrefix, commandStr, this.entryId);
       }
