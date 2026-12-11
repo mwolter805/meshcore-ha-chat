@@ -7,6 +7,14 @@ import { ChatOrderController, CHAT_ORDER, type ChatOrder } from './chat-settings
 
 type ChatFilter = 'all' | 'unread' | 'dms' | 'channels';
 
+type NodeType = 'client' | 'repeater' | 'room_server' | 'sensor';
+const NODE_TYPE_MAP: Record<number, NodeType> = {
+  1: 'client',
+  2: 'repeater',
+  3: 'room_server',
+  4: 'sensor',
+};
+
 @customElement('meshcore-conversation-list')
 export class ConversationList extends LitElement {
   @property({ type: Array }) conversations: Array<Contact | Channel> = [];
@@ -159,6 +167,7 @@ export class ConversationList extends LitElement {
       border-left: 3px solid var(--primary-color, #03a9f4);
     }
 
+    /* Default styling for channels */
     .conversation-avatar {
       width: 40px;
       height: 40px;
@@ -173,9 +182,21 @@ export class ConversationList extends LitElement {
       flex-shrink: 0;
     }
 
-    .conversation-avatar.channel {
-      background: rgba(var(--rgb-accent-color), 0.15);
-      color: var(--accent-color);
+    .conversation-avatar.client {
+      background: var(--client-color-bg);
+      color: var(--client-color);
+    }
+    .conversation-avatar.repeater {
+      background: var(--repeater-color-bg);
+      color: var(--repeater-color);
+    }
+    .conversation-avatar.room_server {
+      background: var(--room-server-color-bg);
+      color: var(--room-server-color);
+    }
+    .conversation-avatar.sensor {
+      background: var(--sensor-color-bg);
+      color: var(--sensor-color);
     }
 
     .conversation-info {
@@ -368,6 +389,7 @@ export class ConversationList extends LitElement {
 
   private _renderConversation(conv: Contact | Channel, listIdx: number) {
     const isContact = 'pubkey_prefix' in conv;
+    const type = isContact ? NODE_TYPE_MAP[(conv as Contact).type] : 'channel';
     const id = isContact ? (conv as Contact).pubkey_prefix : String((conv as Channel).channel_idx);
     const name = isContact ? (conv as Contact).adv_name : (conv as Channel).name;
     const detail = isContact ? (conv as Contact).pubkey_prefix : `Channel ${(conv as Channel).channel_idx}`;
@@ -402,7 +424,7 @@ export class ConversationList extends LitElement {
         @click=${() => this.dispatchEvent(
           new CustomEvent('conversation-selected', { detail: { id, isContact } }),
         )}>
-        <div class="conversation-avatar ${isContact ? '' : 'channel'}">${avatar}</div>
+        <div class="conversation-avatar ${type}">${avatar}</div>
         <div class="conversation-info">
           <div class="conversation-name">${name}</div>
           <div class="conversation-detail">${detail}</div>
@@ -473,7 +495,7 @@ export class ConversationList extends LitElement {
         if (aIsChannel !== bIsChannel) {
           return aIsChannel ? -1 : 1;
         }
-        
+
         // get time and if a is more recent it is larger so the result is negative.
         const aLast = this.unread.lastActivity(this._convId(a), this.nodePrefix);
         const bLast = this.unread.lastActivity(this._convId(b), this.nodePrefix);
