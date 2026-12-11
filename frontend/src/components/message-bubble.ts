@@ -1,8 +1,9 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { ChatMessage, MessageGroup, DeliveryStatus } from '../types';
-import { formatTimestamp } from '../chat/message-parser';
+import { directMessageHops, formatHops, formatTimestamp, messageHops } from '../chat/message-parser';
 import { attachDialogA11y } from '../utils/dialog-a11y';
+import { HIDE_ICON_PATH } from '../utils/icons';
 
 /**
  * Generate a deterministic color from a string (e.g., pubkey prefix).
@@ -20,7 +21,11 @@ function senderColorFromPrefix(prefix: string): string {
 export class MessageBubble extends LitElement {
   @property({ type: Object }) group?: MessageGroup;
   @property({ type: Object }) message?: ChatMessage;
-  @property({ type: String }) timestampFormat: 'relative' | 'time' | 'datetime' = 'relative';
+  @property({ type: String }) timestampFormat: 'relative' | 'clock' | 'time' | 'datetime' = 'relative';
+  /** The "Show hop count" setting: ends a received message's line with its hop count. */
+  @property({ type: Boolean }) showHops = false;
+  /** True for administrators: offers "Hide this sender". */
+  @property({ type: Boolean }) canHide = false;
 
   @state() private _selectedMessage: ChatMessage | null = null;
 
@@ -105,6 +110,10 @@ export class MessageBubble extends LitElement {
 
     .bubble + .bubble {
       margin-top: 2px;
+    }
+
+    .bubble.hidden-msg {
+      opacity: 0.45;
     }
 
     .bubble.incoming {
@@ -212,6 +221,10 @@ export class MessageBubble extends LitElement {
       white-space: nowrap;
     }
 
+    .hop-count {
+      white-space: nowrap;
+    }
+
     .message-dialog-overlay {
       position: fixed;
       top: 0;
@@ -247,10 +260,12 @@ export class MessageBubble extends LitElement {
       max-width: 280px;
     }
 
+    /* The icon's own 16px right margin (inline, on each icon) is the space
+       before the label: 4px of its own plus the 12px this row once spaced
+       with flex gap, which Safari before 14.1 and Chrome before 84 ignore. */
     .message-dialog-action {
       display: flex;
       align-items: center;
-      gap: 12px;
       width: 100%;
       padding: 14px 16px;
       border: none;
@@ -334,6 +349,8 @@ export class MessageBubble extends LitElement {
       incoming: !msg.isOutgoing && !msg.isSystem,
       outgoing: msg.isOutgoing,
       system: msg.isSystem,
+      // Shown only while "show hidden messages" is on: dimmed.
+      'hidden-msg': msg.hidden === true,
     };
 
     const statusLabel = msg.isOutgoing && msg.deliveryStatus ? this._getStatusLabel(msg.deliveryStatus) : '';
@@ -347,6 +364,9 @@ export class MessageBubble extends LitElement {
           ? '🌐 all regions'
           : msg.floodScope
         : '';
+    // Hop count, when switched on: received messages only, and only when
+    // the message carries one.
+    const hops = this.showHops && !msg.isOutgoing && !msg.isSystem ? messageHops(msg) : null;
 
     return html`
       <div class=${this._classMap(bubbleClasses)} data-msg-id=${msg.id} @click=${(e: Event) => { e.stopPropagation(); this._selectedMessage = msg; }}>
@@ -354,7 +374,7 @@ export class MessageBubble extends LitElement {
         ${msg.isOutgoing && msg.deliveryStatus?.status === 'failed' && msg.failureReason
           ? html`<div class="send-failure" role="status">${msg.failureReason}</div>`
           : ''}
-        <div class="timestamp">${statusLabel ? html`<span class="delivery-status">${statusLabel}</span> · ` : ''}${ts}${scopeLabel ? html` · <span class="flood-scope">${scopeLabel}</span>` : ''}</div>
+        <div class="timestamp">${statusLabel ? html`<span class="delivery-status">${statusLabel}</span> · ` : ''}${ts}${scopeLabel ? html` · <span class="flood-scope">${scopeLabel}</span>` : ''}${hops !== null ? html` · <span class="hop-count">${formatHops(hops)}</span>` : ''}</div>
       </div>
     `;
   }
@@ -422,9 +442,12 @@ export class MessageBubble extends LitElement {
       ? `${msg.author || `Unknown (${msg.signature.slice(0, 6)})`} (${msg.signature})`
       : '';
 
-    const hasRoute = msg.rxLogData && msg.rxLogData.length > 0;
-    const routeText = hasRoute
-      ? msg.rxLogData!
+    // A direct message's 0 or missing count is not exact (it may have
+    // come directly, through repeaters, or by an unknown way), so its
+    // route shows only the signal values, as its message line does.
+    const isDirect = msg.messageType === 'direct';
+    const routeText = msg.rxLogData && msg.rxLogData.length > 0
+      ? msg.rxLogData
           .map((e) => {
             const nodes = e.path_nodes as string[] | undefined;
             const hops = e.hop_count as number | undefined;
@@ -433,6 +456,9 @@ export class MessageBubble extends LitElement {
             const parts: string[] = [];
             if (nodes && nodes.length > 0) {
               parts.push(nodes.map((n: string) => n.substring(0, 4).toUpperCase()).join(' > '));
+            } else if (isDirect) {
+              const exact = directMessageHops([e]);
+              if (exact !== null) parts.push(formatHops(exact));
             } else if (hops !== undefined) {
               parts.push(`${hops} hop${hops !== 1 ? 's' : ''}`);
             } else {
@@ -446,8 +472,10 @@ export class MessageBubble extends LitElement {
             if (rssi !== undefined) parts.push(`RSSI: ${rssi}`);
             return parts.join(' · ');
           })
+          .filter((part) => part !== '')
           .join(' | ')
       : '';
+    const hasRoute = routeText !== '';
 
     const fullDateTime = msg.timestamp.toLocaleString(undefined, {
       weekday: 'short',
@@ -467,12 +495,19 @@ export class MessageBubble extends LitElement {
              @click=${(e: Event) => e.stopPropagation()}>
           <div class="message-dialog-preview">${msg.text}</div>
           <button class="message-dialog-action" @click=${() => this._copyText(msg.text)}>
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 4px;"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>Copy Text
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 16px;"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>Copy Text
           </button>
           ${!msg.isOutgoing && !msg.isSystem && replyTarget
             ? html`
                 <button class="message-dialog-action" @click=${() => this._replyToSender(replyTarget)}>
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 4px;"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>Reply
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 16px;"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>Reply
+                </button>
+              `
+            : html``}
+          ${this.canHide && !msg.isOutgoing && !msg.isSystem && replyTarget && !msg.hidden
+            ? html`
+                <button class="message-dialog-action" @click=${() => this._hideSender(replyTarget)}>
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 16px;"><path d="${HIDE_ICON_PATH}"/></svg>Hide this sender
                 </button>
               `
             : html``}
@@ -521,6 +556,18 @@ export class MessageBubble extends LitElement {
       document.execCommand('copy');
       document.body.removeChild(textarea);
     }
+    this._selectedMessage = null;
+  }
+
+  /** Ask the chat page to save a rule that hides this exact sender name. */
+  private _hideSender(sender: string) {
+    this.dispatchEvent(
+      new CustomEvent('hide-sender', {
+        detail: { sender },
+        bubbles: true,
+        composed: true,
+      }),
+    );
     this._selectedMessage = null;
   }
 

@@ -2,6 +2,67 @@
 
 All notable changes to **MeshCore Chat for Home Assistant** are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) loosely; entries are most-recent-first.
 
+## [0.5.0] - 2026-12-11
+
+### Tested with
+
+- **meshcore-ha v3.0.6** on a live installation, with the same one unreleased change as 0.4.0: removing a repeater's neighbor sensors also clears their long-term statistics. Chat has a command to remove stale neighbors that goes through that code, but the panel does not offer it and it was not used in this test. **Remove from discovered list** uses meshcore-ha's own `remove_discovered_contact` action, which was unchanged v3.0.6 there. Older meshcore-ha versions were not checked for this release.
+- **Home Assistant** 2026.12.1, then 2026.12.2 after an update during testing, on a live installation, and 2026.10.4 in tests.
+- **meshcore_py** 2.3.23, then 2.3.24 after the same update.
+- **MeshCore firmware** on the companion radio: 1.16.0 for the spam filter and message time and hop count try-outs, then 1.19.0 after an update during testing. The tracked repeater was also updated from 1.16.0 to 1.19.0 during testing.
+- On a real radio:
+  - **Spam filter:** a text rule and **Hide this sender** hiding messages; the eye button showing them dimmed; hidden messages not raising unread counts, not moving the chat up and not found by search; switching a rule off or deleting it bringing the messages back; and the read-only view for a user who is not an administrator. Rules surviving a restart and a deliberately slow rule being paused were also checked there.
+  - **Message time and hop count,** on a phone and a desktop: the default look, **Clock time**, hop counts on received channel messages, no count on direct messages or in their details window, and both settings staying after a reload.
+  - **Remove from discovered list:** the confirm text, **Cancel**, removing one node, no button on Added contacts, and the view for a user who is not an administrator.
+  - **The shorter Devices tab,** on a phone and a desktop: opening and closing rows, open rows remembered after a reload, hiding and unhiding the activity graph, the keyboard, the phone layout and the spacing on all four tabs.
+  - **Firmware 1.19.0 commands** on the companion: `run_cli_command` with `get radio` and `gps`, and the two choices `set_advert_loc_policy` now offers.
+
+Not confirmed on a real radio. These were checked with tests, and the commands also against the MeshCore firmware source:
+
+- the repeater and room server commands added for firmware 1.17.0 to 1.19.0, including `room.post` and the GPS group
+- the `tempradio` and `region put` fixes
+- `set_autoadd_config` and `change_contact_flags` sending 0 with nothing ticked
+- the orange **Update** label on a closed Devices row
+- spam rules on a second radio
+- a direct message with a hop count above 0, and a channel message at 0 hops
+
+### Requirements
+
+These are the same as meshcore-ha v3.0.6 itself requires, plus one package of Chat's own.
+
+- Home Assistant 2025.6.0 or newer.
+- meshcore-ha: checked with v3.0.6. Newer and older versions were not checked for this release.
+- Chat uses two Python packages that meshcore-ha installs: `meshcore` (the meshcore_py library) 2.3.11 or newer, and `pynacl` 1.5.0 or newer. **New:** Chat now also needs `regex` 2024.11.6 or newer, which Home Assistant installs if it is missing.
+- `run_cli_command` needs MeshCore firmware 1.18.0 or newer on the companion, and its `gps` commands need 1.19.0. Most of the new repeater and room server commands say which firmware version they need.
+
+### Added
+
+- **Spam filter.** You can now hide unwanted messages. Tap a message and choose **Hide this sender**, or add a rule on **Settings → Spam filter** that hides messages whose text or sender name matches a pattern. Hidden messages are not deleted and nothing is blocked on the radio: switch a rule off or delete it and the messages come back. Each radio has its own rules, and only administrators can change them. In a chat, the eye button beside search shows hidden messages, dimmed; a dot on it means the chat has some. Your own messages are never hidden. Hidden messages do not count as unread, do not move a chat up the list, and stay out of search unless the eye button is on. Thanks to DarkButterfly85, whose pull request #68 proposed spam rules.
+- **Choose how message times look, and show hop counts.** Open **Settings** and find the **Chat** card. **Message time** can be **Time since** (the default, such as "2h") or **Clock time**. Clock time shows the hour and minute for today's messages, and the date too for older ones. It uses 12 or 24 hours, like your browser's language. Turn on **Show hop count** to see how many repeaters a received message passed through, such as "2 hops". It shows the fewest hops of all the copies your radio heard. Messages without a hop count show none. A direct message shows its count only when it is above 0, because the radio cannot tell how a direct message with 0 got to you. For the same reason, the window that opens when you tap a direct message no longer says "0 hops"; it still shows the signal strength. Nothing changes until you pick something, and each browser and the phone app keeps its own choice (#72).
+- **Remove one discovered node.** Your radio hears far-away nodes, and they fill the Discovered list. Open the **Nodes** tab, click a discovered node, and click **Remove from discovered list** at the bottom of the window, then **Yes, remove**. The node leaves the list of the radio you have selected. It comes back if your radio hears it again, and your radio's own contact list is not changed. Only administrators see the button, and it is not shown for Added contacts. It uses meshcore-ha's own `remove_discovered_contact` action (#30).
+- **A shorter Devices tab.** Each repeater and client is now one short row with its name, type and status. Click a row to open its full card; click it again to close it. Firmware version, key and location now sit inside the opened card. You can open any number of cards, and your browser remembers which ones are open after a reload. If your radio manages only one device, its card starts open. A small orange **Update** label on a closed row means new repeater firmware is ready; the full notice is in the opened card. On a wide screen the gear sits on the row; on a phone it is inside the opened card. On a phone the row leaves out the word Repeater or Client (the icon shows which), and the uptime is shown inside the opened card, so the name has room. Neighbors now load when you open a repeater's card.
+- **Hide a repeater's message activity graph.** Right-click the graph (or press and hold it on a phone) and choose **Hide Graph**, or pick **Hide Message Activity Graph** in the gear menu. The graph is listed under **View Hidden Sensors**, where **Unhide** or **Unhide All** brings it back. This browser remembers the choice. Home Assistant keeps recording the numbers; only the picture is hidden. On Safari 12 a long press does nothing, so use the gear menu there.
+- **Commands from MeshCore firmware 1.17.0 to 1.19.0 in Issue Command.** On the Devices tab, Issue Command now offers the newer repeater and room server commands: channel activity detection (`get cad`, `set cad`), front-end gain on the boards that have it (`radio.fem.rxgain`, `radio.fem.txgain`), `power`, which location adverts carry (`get advert.loc`, `set advert.loc`), a read-only login password (`get ro.password`, `set ro.password`), and posting to a room as the room server (`room.post`). A new **GPS** group has the GPS commands: status, on and off, clock sync, save location, current fix, one fix now, period, first-fix time limit, fix statistics and diagnostics. Most new commands say which firmware version they need. Some older descriptions now give the newer firmware's limits, such as which passwords must differ and which radios support boosted receive gain. On the Settings tab, the new **run_cli_command** sends a text command, such as `get radio`, to your companion (firmware 1.18.0 or newer). A name, radio or transmit power change made that way shows in Home Assistant only after the next device refresh. **change_contact_flags** now shows a checklist of named flags instead of a number, including **Allow remote CLI** (firmware 1.18.0 or newer); the flags you tick replace all of the contact's flags.
+- **New requirement: the `regex` Python package** (2024.11.6 or newer). Recent Home Assistant versions already include it; otherwise Home Assistant installs it when Chat starts. It checks spam rules with a time limit, so a slow pattern cannot freeze Home Assistant.
+
+### Removed
+
+- **The unused `meshcore_chat/get_blocked_contacts` and `meshcore_chat/set_contact_blocked` commands.** The panel never used them, and they only kept a list in memory that nothing read. Use the spam filter to hide a sender instead.
+- **Four Settings-tab commands that always failed.** `poweroff`, `set_radio.rxgain` and `set_flood_max` asked for functions the meshcore library does not have, and meshcore-ha refuses `import_private_key`. On firmware 1.18.0 or newer, use **run_cli_command** with `poweroff` or `set radio.rxgain on` instead. Importing an identity stays in **Settings → Key Management**.
+
+### Fixed
+
+- **Buttons that only administrators can use are now hidden from other users.** On the Nodes tab, **Add Contact**, **Remove Contact** and **Clear Stale** were shown to everyone, but Home Assistant refused them for users who are not administrators. Those users no longer see them.
+- **Clearing all discovered nodes no longer touches Added contacts.** An Added contact can also stay in the discovered list. The `meshcore_chat/clear_discovered_contacts` command, when asked to clear everything, removed that record and the Added contact's status sensor with it. It now leaves Added contacts alone. The panel does not offer this "clear everything" choice. Clear Stale uses meshcore-ha's own cleanup and is unchanged.
+- **Two pop-up windows could sit out of place on older browsers.** The dark backdrop behind the windows on the Settings and Devices tabs used a newer style rule that older browsers (before Chrome 87 or Safari 14.1, such as an old Android phone) ignore. There the backdrop might not cover the screen. It now uses a rule every supported browser understands.
+- **The Nodes tab stayed empty on old iPhones and Macs.** Safari before version 14 (such as iOS 12 or 13) lacks a check the Chat and Nodes tabs used to notice the window changing size. There the Nodes tab stopped before loading its list. Both tabs now use a check those browsers understand.
+- **Spacing was missing on older browsers.** Rows of buttons, labels and icons across the panel used a newer style rule for the space between items. Browsers before Chrome 84 or Safari 14.1 (such as an iPhone on iOS 13) ignore it, so items there touched each other. The panel now spaces them with a rule every supported browser understands. Newer browsers look the same as before.
+- **The `tempradio` command on the Devices tab always failed.** The dialog separated its five values with spaces, but the firmware expects commas, so it answered "Error, invalid params". It now takes one value, such as `906.875,250,11,5,30` (frequency, bandwidth, spreading factor, coding rate, minutes).
+- **Device commands with two values could send them in the wrong order.** Issue Command on the Devices tab sent the values in the order you filled them in. For `region put`, filling in the parent first created a region with the parent's name. It now always sends them in the command's own order.
+- **A Settings-tab checklist with no box ticked failed.** `set_autoadd_config` showed "Value: 0" but sent no value, so the command failed. A checklist with nothing ticked now sends 0.
+- **`set_advert_loc_policy` offered a choice a companion does not have.** It listed **Saved Prefs (2)**, but a companion has only two choices: no position, or share its position. It treated 2 the same as share. The list now offers **None** and **Share position**. A radio already set to 2 shows as **Share position (2)**.
+- **Download diagnostics failed for MeshCore Chat.** Settings → Devices & services → MeshCore Chat → ⋮ → **Download diagnostics** gave an error instead of a file. It works again. The file now shows how many chats have a read marker, instead of unread counts.
+
 ## [0.4.0] - 2026-12-10
 
 ### Tested with

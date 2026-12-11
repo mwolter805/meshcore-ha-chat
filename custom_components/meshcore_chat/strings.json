@@ -71,6 +71,36 @@
     },
     "verify_failed": {
       "message": "The new identity did not take effect on the device. The device's identity may be unchanged."
+    },
+    "spam_rule_no_radio": {
+      "message": "This radio was not found."
+    },
+    "spam_rule_not_found": {
+      "message": "This rule was not found. It may have been deleted."
+    },
+    "spam_rule_empty": {
+      "message": "Type a pattern for the rule."
+    },
+    "spam_rule_too_long": {
+      "message": "The pattern is too long. Use 200 characters or fewer."
+    },
+    "spam_rule_verbose_flag": {
+      "message": "The x flag (verbose mode) is not allowed in a pattern."
+    },
+    "spam_rule_too_complex": {
+      "message": "The pattern repeats too much to check safely. Use * instead of +, or a smaller repeat count."
+    },
+    "spam_rule_total_too_complex": {
+      "message": "Together, this radio's rules are too much to check safely. Switch off or simplify another rule first."
+    },
+    "spam_rule_invalid_pattern": {
+      "message": "The pattern is not a valid regular expression."
+    },
+    "spam_rule_invalid_field": {
+      "message": "A rule must check the message text or the sender's name."
+    },
+    "spam_rule_too_many_rules": {
+      "message": "This radio already has 50 rules. Delete one first."
     }
   }
 }

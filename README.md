@@ -6,18 +6,20 @@ A sidebar chat panel and persistent message store for the [MeshCore](https://mes
 
 Works as a **companion** to the [core meshcore integration](https://github.com/meshcore-dev/meshcore-ha) — install both. This integration does not drive the radio itself; it adds a chat UI, message persistence, and search on top of the events and services exposed by the core integration.
 
-> **Status:** v0.4 in active development.
+> **Status:** v0.5 in active development.
 
-## Features (v0.4)
+## Features (v0.5)
 
 - Sidebar chat panel with channels, DMs, and contact list
 - Chat list ordered by latest activity (channels and DMs each newest first) or in a fixed order (Settings → Chat)
 - Persistent message history (survives Home Assistant restarts)
 - Trace / path-discovery dialog with route visualization
 - Per-conversation search
+- Spam filter: hide messages by sender or by a pattern, and bring them back at any time (nothing is deleted)
+- Message times as "time since" or clock time, and optional hop counts (Settings → Chat)
 - Unread counts, delivery status
-- Live device telemetry, neighbor tables, and remote command issue from the same UI
-- Network-wide node discovery view (typically hundreds of nodes)
+- Live device telemetry, neighbor tables, and remote command issue from the same UI, with commands up to MeshCore firmware 1.19.0
+- Network-wide node discovery view (typically hundreds of nodes), with one-node removal from the discovered list
 
 ## Screenshots
 
@@ -30,7 +32,7 @@ Works as a **companion** to the [core meshcore integration](https://github.com/m
 </tr>
 <tr>
 <td><b>Chat</b> — channels and DMs in the left rail with All / Unread / DMs / Channels filters; messages rendered with sender, age, and delivery status (Repeated / Sent / Waiting).</td>
-<td><b>Devices</b> — per-device sensor tiles (SNR, RSSI, airtime, battery, message counts) with a neighbor table and quick-action buttons (Flood Advert, Sync Clock, Req Telemetry, Req Status).</td>
+<td><b>Devices</b> — one short row per device; click a row to open its card with sensor tiles (SNR, RSSI, airtime, battery, message counts), a message activity graph, a neighbor table and quick-action buttons (Flood Advert, Sync Clock).</td>
 </tr>
 <tr>
 <td><a href="https://raw.githubusercontent.com/mwolter805/meshcore-ha-chat/main/assets/screenshots/nodes-tab.jpg"><img src="https://raw.githubusercontent.com/mwolter805/meshcore-ha-chat/main/assets/screenshots/nodes-tab.jpg" alt="Nodes tab"></a></td>
@@ -76,7 +78,7 @@ Works as a **companion** to the [core meshcore integration](https://github.com/m
 <td width="50%"><a href="https://raw.githubusercontent.com/mwolter805/meshcore-ha-chat/main/assets/screenshots/device-command.jpg"><img src="https://raw.githubusercontent.com/mwolter805/meshcore-ha-chat/main/assets/screenshots/device-command.jpg" alt="Issue command picker"></a></td>
 </tr>
 <tr>
-<td><b>Device settings menu</b> — per-device gear menu: View Hidden Sensors, Issue Command, Reboot, Start OTA Update.</td>
+<td><b>Device settings menu</b> — per-device gear menu: View Hidden Sensors, Hide Message Activity Graph (repeaters), Issue Command, Reboot, Start OTA Update.</td>
 <td><b>Issue Command</b> — full command catalog grouped by category (Device Management, Device Info, etc.) — drives the underlying meshcore service from the panel.</td>
 </tr>
 <tr>
@@ -111,12 +113,13 @@ Copy `custom_components/meshcore_chat/` into your HA `config/custom_components/`
 
 For a walkthrough of common tasks (adding contacts, managing channels, issuing commands, tracing paths, changing radio settings) plus operational warnings (radio-reboot requirements, the entity_id rename gotcha), see [INSTRUCTIONS.md](./INSTRUCTIONS.md).
 
-> **Permissions.** Reading messages and browsing the panel works for any authenticated HA user. **Destructive actions** — radio reconfiguration, identity regeneration, channel-key changes, issuing commands, adding / removing / blocking contacts, and running path traces — require **administrator** rights on your HA instance. See [INSTRUCTIONS.md → Permissions](./INSTRUCTIONS.md#permissions) for the full list.
+> **Permissions.** Reading messages and browsing the panel works for any authenticated HA user. **Destructive actions** — radio reconfiguration, identity regeneration, channel-key changes, issuing commands, adding / removing contacts, changing spam rules, and running path traces — require **administrator** rights on your HA instance. See [INSTRUCTIONS.md → Permissions](./INSTRUCTIONS.md#permissions) for the full list.
 
 ## Requirements
 
 - Home Assistant 2025.6.0 or newer
-- The core [meshcore integration](https://github.com/meshcore-dev/meshcore-ha) installed and configured. MeshCore Chat 0.4.0 was checked with **v3.0.6**; newer and older versions were not checked for this release. The per-channel region scope selector and the "All regions" option rely on the message `scope` argument and the inbound `region_scope` / `flood_scope` fields that landed in the core integration's v2.7.0 (released 2026-05-31). The chat companion also calls the structured query services (`meshcore.get_contacts`, `meshcore.trace`) introduced in 2.6.0; on a core older than 2.6.0 the trace dialog returns a *"service not registered"* error and the contact list falls back to a legacy code path with a one-time warning in the logs.
+- The core [meshcore integration](https://github.com/meshcore-dev/meshcore-ha) installed and configured. MeshCore Chat 0.5.0 was checked with **v3.0.6**; newer and older versions were not checked for this release. The per-channel region scope selector and the "All regions" option rely on the message `scope` argument and the inbound `region_scope` / `flood_scope` fields that landed in the core integration's v2.7.0 (released 2026-05-31). The chat companion also calls the structured query services (`meshcore.get_contacts`, `meshcore.trace`) introduced in 2.6.0; on a core older than 2.6.0 the trace dialog returns a *"service not registered"* error and the contact list falls back to a legacy code path with a one-time warning in the logs.
+- The `regex` Python package 2024.11.6 or newer, for the spam filter. Recent Home Assistant versions already include it; otherwise Home Assistant installs it when Chat starts.
 
 ## Security
 

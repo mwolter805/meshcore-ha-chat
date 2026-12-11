@@ -542,6 +542,30 @@ class MessageStore:
             1 for m in messages[idx + 1:] if not m.get("outgoing", False)
         )
 
+    async def unread_messages_after(
+        self, entity_id: str, cursor_id: str | None
+    ) -> list[dict]:
+        """The inbound messages ``count_unread_after`` counts, oldest first.
+
+        Same cursor rules as ``count_unread_after`` (no cursor, or a cursor
+        that is no longer stored, means every inbound message). The spam
+        filter uses this to leave hidden messages out of the unread count.
+        """
+        messages = await self._ensure_loaded(entity_id)
+        start = 0
+        if cursor_id is not None:
+            idx = next(
+                (i for i, m in enumerate(messages) if m.get("id") == cursor_id),
+                None,
+            )
+            if idx is not None:
+                start = idx + 1
+        return [m for m in messages[start:] if not m.get("outgoing", False)]
+
+    async def conversation_messages(self, entity_id: str) -> list[dict]:
+        """Every stored message of a conversation, oldest first (no copy)."""
+        return await self._ensure_loaded(entity_id)
+
     def get_message_index(self) -> dict[str, dict]:
         """Return the lightweight message index (always in memory)."""
         return self._message_index

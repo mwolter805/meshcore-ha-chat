@@ -100,6 +100,34 @@ async def test_non_admin_receives_live_messages_through_the_relay(
     }
 
 
+async def test_a_direct_messages_hop_count_reaches_the_panel(relay_hass, hass_ws_client):
+    """A direct message carries its hop count only at the top level; the
+    panel shows it on the message line, so the relay must pass it on."""
+    client = await _client(relay_hass, hass_ws_client, admin=False)
+    await _subscribe(client, ["meshcore_message"])
+    relay_hass.bus.async_fire(
+        "meshcore_message",
+        {
+            "entity_id": "binary_sensor.peer_messages",
+            "sender_name": "Peer",
+            "message": "hi",
+            "timestamp": "2026-10-30T12:00:00Z",
+            "message_type": "direct",
+            "hop_count": 3,
+            "snr": 7.5,
+        },
+    )
+    payload = (await client.receive_json())["event"]
+    assert payload["data"] == {
+        "entity_id": "binary_sensor.peer_messages",
+        "sender_name": "Peer",
+        "message": "hi",
+        "timestamp": "2026-10-30T12:00:00Z",
+        "message_type": "direct",
+        "hop_count": 3,
+    }
+
+
 async def test_delivery_updates_carry_only_listed_fields(relay_hass, hass_ws_client):
     client = await _client(relay_hass, hass_ws_client, admin=False)
     await _subscribe(client, ["meshcore_delivery_update"])
@@ -291,7 +319,10 @@ def _panel_fields(function_name: str, next_name: str) -> set[str]:
 def test_message_whitelist_covers_every_field_the_panel_reads():
     read = _panel_fields("_handleRealtimeMessage", "private _debouncedFetch")
     assert read, "found no field reads: the panel source layout changed"
-    allowed = ws_api._RELAY_EVENT_FIELDS["meshcore_message"]
+    # ``hidden`` is not copied from the event: the relay adds it itself
+    # when a spam rule hides the message (see test_spam_filter.py).
+    allowed = ws_api._RELAY_EVENT_FIELDS["meshcore_message"] | {"hidden"}
+    assert "hidden" not in ws_api._RELAY_EVENT_FIELDS["meshcore_message"]
     assert read <= allowed, f"panel reads fields the relay drops: {sorted(read - allowed)}"
 
 

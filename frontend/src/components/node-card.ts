@@ -13,7 +13,6 @@ export class NodeCard extends LitElement {
     .node-card {
       display: flex;
       flex-direction: column;
-      gap: 12px;
       padding: 12px;
       border: 1px solid var(--divider-color, #e0e0e0);
       border-radius: 8px;
@@ -32,7 +31,14 @@ export class NodeCard extends LitElement {
       border-color: var(--primary-color, #03a9f4);
     }
 
-    .node-header { display: flex; align-items: flex-start; gap: 12px; }
+    /* Item spacing in this file uses margins, not flex gap (ignored before
+       Safari 14.1 and Chrome 84). The meta row keeps its own 8px on top of
+       the 12px between card rows. */
+    .node-card > * + * { margin-top: 12px; }
+    .node-card > .node-meta { margin-top: 20px; }
+
+    .node-header { display: flex; align-items: flex-start; }
+    .node-header > * + * { margin-left: 12px; }
 
     .node-avatar {
       width: 48px; height: 48px; border-radius: 50%;
@@ -71,14 +77,17 @@ export class NodeCard extends LitElement {
     .node-type-label.client { background: #4caf50; }
 
     .node-meta {
-      display: flex; gap: 12px; margin-top: 8px; padding-top: 8px;
+      display: flex; margin-top: 8px; padding-top: 8px;
       border-top: 1px solid var(--divider-color, #e0e0e0);
       font-size: 11px; color: var(--secondary-text-color, #727272);
     }
+    .node-meta > * + * { margin-left: 12px; }
 
-    .meta-item { display: flex; align-items: center; gap: 4px; }
+    .meta-item { display: flex; align-items: center; }
+    .meta-item > * + * { margin-left: 4px; }
 
-    .node-actions { display: flex; gap: 6px; }
+    .node-actions { display: flex; }
+    .node-actions > * + * { margin-left: 6px; }
 
     .action-btn {
       padding: 4px 8px;
@@ -107,7 +116,7 @@ export class NodeCard extends LitElement {
     }
 
     .location-indicator {
-      display: inline-flex; align-items: center; gap: 2px;
+      display: inline-flex; align-items: center;
       padding: 2px 4px; background: rgba(0, 0, 0, 0.05);
       border-radius: 3px; font-size: 10px;
     }
@@ -156,7 +165,7 @@ export class NodeCard extends LitElement {
 
         <div class="node-meta">
           ${lastHeard ? html`<div class="meta-item"><span><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px;"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg></span><span>${lastHeardTime}</span></div>` : html``}
-          ${hasLocation ? html`<div class="location-indicator"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 2px;"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>${(this.node as Contact).adv_lat.toFixed(3)}, ${(this.node as Contact).adv_lon.toFixed(3)}</div>` : html``}
+          ${hasLocation ? html`<div class="location-indicator"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 4px;"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>${(this.node as Contact).adv_lat.toFixed(3)}, ${(this.node as Contact).adv_lon.toFixed(3)}</div>` : html``}
           ${isContact && (this.node as Contact).out_path ? html`<div class="route-info">Route: ${(this.node as Contact).out_path.substring(0, 12)}...</div>` : html``}
         </div>
 

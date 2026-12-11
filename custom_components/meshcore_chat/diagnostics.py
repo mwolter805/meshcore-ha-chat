@@ -8,8 +8,9 @@ Provides a redacted snapshot of integration state via Settings → Devices
   registered right now — informs degraded-behavior diagnosis).
 - Per-entry message-index summary (conversation count, total message
   count, per-conversation last_message_ts).
-- Process-global UnreadTracker state (entity_id → count, redacted to
-  stable hash prefixes).
+- Process-global UnreadTracker state (how many conversations have a
+  read marker).
+- Spam filter rule counts by status and check timings (no patterns).
 - Upstream meshcore coordinator presence (count, connected flags, name,
   max_channels — no config secrets).
 - Process-global flag state (panel registration, WS registration, etc.).
@@ -101,16 +102,29 @@ async def async_get_config_entry_diagnostics(
                 }
             )
 
-    # Unread tracker state (process-global singleton). Keyed by hashed
-    # entity_id; raw counts pass through.
+    # Unread tracker state (process-global singleton). The tracker keeps
+    # only read markers; unread counts are worked out from them when asked.
     bucket = hass.data.get(DOMAIN, {}) or {}
     tracker = bucket.get("unread_tracker")
-    unread_summary: dict[str, int] = {}
+    unread_summary: dict[str, Any] = {}
     if tracker is not None:
-        for eid, count in tracker.get_all_unread().items():
-            unread_summary[_redact_entity_id(eid)] = count
+        unread_summary = {
+            "conversations_with_read_marker": len(tracker.get_all_last_read())
+        }
+
+    # Spam filter: rule counts per status and the time the checks took.
+    # Patterns are left out (they can hold people's names).
+    spam_filter = bucket.get("spam_filter")
+    spam_summary: dict[str, Any] = {}
+    if spam_filter is not None:
+        statuses: dict[str, int] = {}
+        for radio in spam_filter.radios():
+            for rule in spam_filter.rules_for(radio):
+                statuses[rule["status"]] = statuses.get(rule["status"], 0) + 1
+        spam_summary = {"rules_by_status": statuses, **spam_filter.stats}
 
     return {
+        "spam_filter": spam_summary,
         "entry": {
             "entry_id_redacted": _redact_entry_id(entry.entry_id),
             "title": entry.title,

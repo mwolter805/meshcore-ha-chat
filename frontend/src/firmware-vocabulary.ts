@@ -34,11 +34,14 @@ export const num = (v: unknown): number | undefined => {
  * firmware update that adds a new index is visible rather than blank.
  */
 export const ENUMS = {
-  // Advert location policy. Defines: src/helpers/CommonCLI.h:13-15
-  // (ADVERT_LOC_NONE=0, ADVERT_LOC_SHARE=1, ADVERT_LOC_PREFS=2).
-  // Semantics: src/helpers/CommonCLI.cpp:198-206 — SHARE advertises the live
-  // sensor GPS fix, PREFS advertises the saved preference coordinates.
-  LOC_POLICY: ['None', 'Share (Live GPS)', 'Saved Prefs'] as string[],
+  // Companion advert location policy, as reported in SELF_INFO
+  // (examples/companion_radio/MyMesh.cpp:1089). Defines:
+  // src/helpers/CompanionNodePrefs.h:12-13 (ADVERT_LOC_NONE=0,
+  // ADVERT_LOC_SHARE=1). The companion stores any value it is sent
+  // (MyMesh.cpp:1487) and adverts its position for anything but NONE
+  // (MyMesh.cpp:1290), so a stored 2 behaves as SHARE. The repeater-only
+  // PREFS mode (src/helpers/CommonCLI.h) does not apply here. (v1.19.0)
+  LOC_POLICY: ['None', 'Share position', 'Share position (2)'] as string[],
 
   // Path-hash width selector. A wire value of N selects an (N+1)-byte path
   // hash: examples/companion_radio/MyMesh.cpp:487 (sendFlood(..., path_hash_mode + 1));
@@ -65,6 +68,20 @@ export const AUTOADD_BITS: Array<{ label: string; value: number }> = [
   { label: 'Auto-Add Repeater', value: 0x04 }, //          AUTO_ADD_REPEATER          MyMesh.cpp:143
   { label: 'Auto-Add Room Server', value: 0x08 }, //       AUTO_ADD_ROOM_SERVER       MyMesh.cpp:144
   { label: 'Auto-Add Sensor', value: 0x10 }, //            AUTO_ADD_SENSOR            MyMesh.cpp:145
+];
+
+/**
+ * Contact flags bitmask. Bit value → label.
+ * Defines: src/helpers/ContactInfo.h:29-33 at v1.19.0 (isFav=0x01,
+ * isTelemBaseAllowed=0x02, isTelemLocAllowed=0x04, isTelemEnvAllowed=0x08,
+ * isRemoteCLIAllowed=0x10, the last added in v1.18.0).
+ */
+export const CONTACT_FLAG_BITS: Array<{ label: string; value: number }> = [
+  { label: 'Favourite', value: 0x01 }, //                         isFav               ContactInfo.h:29
+  { label: 'Allow base telemetry', value: 0x02 }, //              isTelemBaseAllowed  ContactInfo.h:30
+  { label: 'Allow location telemetry', value: 0x04 }, //          isTelemLocAllowed   ContactInfo.h:31
+  { label: 'Allow environment telemetry', value: 0x08 }, //       isTelemEnvAllowed   ContactInfo.h:32
+  { label: 'Allow remote CLI (v1.18.0+)', value: 0x10 }, //       isRemoteCLIAllowed  ContactInfo.h:33
 ];
 
 /** A bitmask decoded to a map of flag-label → set/unset. */

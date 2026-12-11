@@ -49,6 +49,8 @@ export interface HomeAssistant {
   language: string;
   locale: Record<string, unknown>;
   dockedSidebar: 'docked' | 'auto' | 'always_hidden';
+  /** The signed-in user; only administrators may change spam rules. */
+  user?: { is_admin: boolean };
 }
 
 export interface HassEntity {
@@ -108,6 +110,8 @@ export interface StoredMessage {
   flood_scope?: string | null;
   /** True when the received flood carried a transport region code. */
   region_scope?: boolean;
+  /** True when a spam rule hides this message (a marked copy; storage is unchanged). */
+  hidden?: boolean;
   /** Present on search results only */
   entity_id?: string;
   /** Present on search results only */
@@ -153,6 +157,8 @@ export interface ChatMessage {
   mentions: string[];
   /** RX log data for message delivery tracking */
   rxLogData?: Array<Record<string, unknown>>;
+  /** Direct or channel message, when the record or event names it. */
+  messageType?: 'channel' | 'direct';
   /** Delivery status information */
   deliveryStatus?: DeliveryStatus;
   /** Why an outgoing message was not sent; shown under a failed bubble. */
@@ -168,8 +174,22 @@ export interface ChatMessage {
   floodScope?: string;
   /** True when the received flood carried a transport region code. */
   regionScope?: boolean;
+  /** True when a spam rule hides this message. */
+  hidden?: boolean;
   /** Color for sender identification */
   senderColor?: string;
+}
+
+/** A spam-filter rule as the backend returns it. */
+export interface SpamRule {
+  id: string;
+  field: 'text' | 'sender';
+  pattern: string;
+  enabled: boolean;
+  paused: boolean;
+  paused_at: string | null;
+  status: 'active' | 'off' | 'paused' | 'refused';
+  refused_reason: string | null;
 }
 
 /**
@@ -217,7 +237,6 @@ export interface PanelConfig {
   show_date_separators: boolean;
   group_messages: boolean;
   group_timeout: number;
-  timestamp_format: 'relative' | 'time' | 'datetime';
 
   // === Real-Time ===
   update_mode: 'auto' | 'websocket' | 'polling';

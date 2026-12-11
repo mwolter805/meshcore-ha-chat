@@ -101,6 +101,13 @@ export const REMOTE_COMMANDS: CommandDef[] = [
     remoteOnly: true,
   },
   {
+    name: 'get advert.loc',
+    description: 'Get which location adverts carry: none, prefs (saved lat/lon) or share (live GPS) (v1.19.0+)',
+    category: 'Location',
+    responseFormat: '> none, prefs, or share',
+    remoteOnly: true,
+  },
+  {
     name: 'get repeat',
     description: 'Get forwarding/repeating status',
     category: 'Network',
@@ -171,6 +178,13 @@ export const REMOTE_COMMANDS: CommandDef[] = [
     remoteOnly: true,
   },
   {
+    name: 'get cad',
+    description: 'Get hardware channel activity detection (CAD) state (v1.17.0+)',
+    category: 'Radio Settings',
+    responseFormat: '> on or off',
+    remoteOnly: true,
+  },
+  {
     name: 'get agc.reset.interval',
     description: 'Get AGC (automatic gain control) reset interval',
     category: 'Advanced',
@@ -196,6 +210,13 @@ export const REMOTE_COMMANDS: CommandDef[] = [
     description: 'Get guest password',
     category: 'Advanced',
     responseFormat: '> password string',
+    remoteOnly: true,
+  },
+  {
+    name: 'get ro.password',
+    description: 'Get read-only login password (repeaters and sensors, v1.19.0+)',
+    category: 'Advanced',
+    responseFormat: '> password (empty if not set)',
     remoteOnly: true,
   },
   {
@@ -249,7 +270,21 @@ export const REMOTE_COMMANDS: CommandDef[] = [
   },
   {
     name: 'get radio.rxgain',
-    description: 'Get RX boosted gain mode (SX1262/SX1268; also LR1110 v1.16.0+)',
+    description: 'Get RX boosted gain mode (SX1262/SX1268/LR1110; LLCC68 and LR2021 v1.17.0+; LR1121 v1.18.0+; other radios reply "Error: unsupported")',
+    category: 'Radio Settings',
+    responseFormat: '> on or off',
+    remoteOnly: true,
+  },
+  {
+    name: 'get radio.fem.rxgain',
+    description: 'Get LoRa front-end (FEM) receive gain state; only some boards, e.g. Heltec V4 (v1.17.0+)',
+    category: 'Radio Settings',
+    responseFormat: '> on or off',
+    remoteOnly: true,
+  },
+  {
+    name: 'get radio.fem.txgain',
+    description: 'Get LoRa front-end (FEM) transmit gain state; Station G3 v1.17.1+, Wio Tracker L1 1W v1.18.0+',
     category: 'Radio Settings',
     responseFormat: '> on or off',
     remoteOnly: true,
@@ -316,7 +351,7 @@ export const REMOTE_COMMANDS: CommandDef[] = [
   },
   {
     name: 'set repeat',
-    description: 'Enable or disable packet forwarding/repeating',
+    description: 'Enable or disable packet forwarding/repeating (room servers refuse "on" from v1.18.0)',
     category: 'Network',
     params: [
       {
@@ -377,6 +412,22 @@ export const REMOTE_COMMANDS: CommandDef[] = [
       },
     ],
     responseFormat: 'OK - longitude set',
+    remoteOnly: true,
+  },
+  {
+    name: 'set advert.loc',
+    description: 'Set which location adverts carry (v1.19.0+)',
+    category: 'Location',
+    params: [
+      {
+        name: 'policy',
+        type: 'select',
+        description: 'none = no location; prefs = saved lat/lon; share = live GPS position',
+        required: true,
+        options: ['none', 'prefs', 'share'],
+      },
+    ],
+    responseFormat: 'OK or "Error, invalid policy"',
     remoteOnly: true,
   },
   {
@@ -548,6 +599,22 @@ export const REMOTE_COMMANDS: CommandDef[] = [
     remoteOnly: true,
   },
   {
+    name: 'set cad',
+    description: 'Turn hardware channel activity detection (CAD) on or off; off by default (v1.17.0+)',
+    category: 'Radio Settings',
+    params: [
+      {
+        name: 'state',
+        type: 'select',
+        description: 'on or off',
+        required: true,
+        options: ['on', 'off'],
+      },
+    ],
+    responseFormat: 'OK',
+    remoteOnly: true,
+  },
+  {
     name: 'set agc.reset.interval',
     description: 'Set AGC (automatic gain control) reset interval',
     category: 'Advanced',
@@ -555,11 +622,13 @@ export const REMOTE_COMMANDS: CommandDef[] = [
       {
         name: 'val',
         type: 'number',
-        description: 'Interval value',
+        description: 'Seconds, 0-1020, rounded down to a multiple of 4; 0 turns it off',
         required: true,
+        min: 0,
+        max: 1020,
       },
     ],
-    responseFormat: 'OK - AGC reset interval set',
+    responseFormat: 'OK - interval rounded to <n>',
     remoteOnly: true,
   },
   {
@@ -606,11 +675,26 @@ export const REMOTE_COMMANDS: CommandDef[] = [
       {
         name: 'pwd',
         type: 'string',
-        description: 'New guest password',
+        description: 'New guest password (v1.19.0+: must differ from admin and read-only passwords)',
         required: true,
       },
     ],
-    responseFormat: 'OK - guest password set',
+    responseFormat: 'OK or "Error, must differ from admin and ro passwords"',
+    remoteOnly: true,
+  },
+  {
+    name: 'set ro.password',
+    description: 'Set read-only login password; leave empty to turn read-only logins off (repeaters and sensors, v1.19.0+)',
+    category: 'Advanced',
+    params: [
+      {
+        name: 'pwd',
+        type: 'string',
+        description: 'New read-only password (must differ from admin and guest passwords); leave empty to clear',
+        required: false,
+      },
+    ],
+    responseFormat: 'OK or "Error, must differ from admin and guest passwords"',
     remoteOnly: true,
   },
   {
@@ -699,7 +783,7 @@ export const REMOTE_COMMANDS: CommandDef[] = [
   },
   {
     name: 'set radio.rxgain',
-    description: 'Set RX boosted gain mode (SX1262/SX1268; also LR1110 v1.16.0+)',
+    description: 'Set RX boosted gain mode (SX1262/SX1268/LR1110; LLCC68 and LR2021 v1.17.0+; LR1121 v1.18.0+; other radios reply "Error: unsupported")',
     category: 'Radio Settings',
     params: [
       {
@@ -710,7 +794,39 @@ export const REMOTE_COMMANDS: CommandDef[] = [
         options: ['on', 'off'],
       },
     ],
-    responseFormat: 'OK - RX gain mode set',
+    responseFormat: 'OK or "Error: unsupported"',
+    remoteOnly: true,
+  },
+  {
+    name: 'set radio.fem.rxgain',
+    description: 'Turn LoRa front-end (FEM) receive gain on or off; only some boards, e.g. Heltec V4 (v1.17.0+)',
+    category: 'Radio Settings',
+    params: [
+      {
+        name: 'state',
+        type: 'select',
+        description: 'on or off',
+        required: true,
+        options: ['on', 'off'],
+      },
+    ],
+    responseFormat: 'OK - LoRa FEM RX gain on/off',
+    remoteOnly: true,
+  },
+  {
+    name: 'set radio.fem.txgain',
+    description: 'Turn LoRa front-end (FEM) transmit gain on or off; Station G3 v1.17.1+, Wio Tracker L1 1W v1.18.0+',
+    category: 'Radio Settings',
+    params: [
+      {
+        name: 'state',
+        type: 'select',
+        description: 'on or off',
+        required: true,
+        options: ['on', 'off'],
+      },
+    ],
+    responseFormat: 'OK - LoRa FEM TX gain on/off',
     remoteOnly: true,
   },
   {
@@ -829,6 +945,13 @@ export const REMOTE_COMMANDS: CommandDef[] = [
     remoteOnly: true,
   },
   {
+    name: 'power',
+    description: 'Show battery voltage and USB, solar, external-power and charger state (v1.18.0+)',
+    category: 'Device Info',
+    responseFormat: 'batt:<mV> mV usb:<yes|no|n/a> solar_chg:<yes|no|n/a> ext:<yes|no> charger:<yes|no>',
+    remoteOnly: true,
+  },
+  {
     name: 'neighbors',
     description: 'List known neighbor nodes',
     category: 'Network',
@@ -899,11 +1022,11 @@ export const REMOTE_COMMANDS: CommandDef[] = [
       {
         name: 'pwd',
         type: 'string',
-        description: 'New admin password',
+        description: 'New admin password (v1.19.0+: must differ from guest and read-only passwords)',
         required: true,
       },
     ],
-    responseFormat: 'password now: <pwd>',
+    responseFormat: 'password now: <pwd>, or "Error, must differ from guest and ro passwords"',
     remoteOnly: true,
   },
 
@@ -1002,37 +1125,15 @@ export const REMOTE_COMMANDS: CommandDef[] = [
     category: 'Radio Settings',
     params: [
       {
-        name: 'freq',
-        type: 'number',
-        description: 'Temporary frequency in MHz',
-        required: true,
-      },
-      {
-        name: 'bw',
-        type: 'number',
-        description: 'Temporary bandwidth in kHz',
-        required: true,
-      },
-      {
-        name: 'sf',
-        type: 'number',
-        description: 'Temporary spreading factor (5-12)',
-        required: true,
-      },
-      {
-        name: 'cr',
-        type: 'number',
-        description: 'Temporary coding rate (5-8)',
-        required: true,
-      },
-      {
-        name: 'mins',
-        type: 'number',
-        description: 'Duration in minutes',
+        // The firmware splits these values on commas, not spaces, so they
+        // travel as one comma-separated value (like `set radio`).
+        name: 'params',
+        type: 'string',
+        description: 'Comma-separated: freq,bw,sf,cr,mins (e.g. 906.875,250,11,5,30); mins must be above 0',
         required: true,
       },
     ],
-    responseFormat: 'OK - temp params for N mins',
+    responseFormat: 'OK - temp params for N mins, or "Error, invalid params"',
     remoteOnly: true,
   },
 
@@ -1198,6 +1299,132 @@ export const REMOTE_COMMANDS: CommandDef[] = [
       },
     ],
     responseFormat: 'OK',
+    remoteOnly: true,
+  },
+
+  // ========================
+  // Room Server (v1.17.0+)
+  // ========================
+  {
+    name: 'room.post',
+    description: 'Post a message to the room as the room server (room servers only, v1.17.0+)',
+    category: 'Room Server',
+    params: [
+      {
+        name: 'message',
+        type: 'string',
+        description: 'Text of the post',
+        required: true,
+      },
+    ],
+    responseFormat: 'OK or "ERR empty message"',
+    remoteOnly: true,
+  },
+
+  // ========================
+  // GPS
+  // ========================
+  // `gps guard`, `gps fence` and `gps ref` are left out: only a firmware
+  // build with GPS_GUARD has them. `gps advert` is replaced by
+  // `get/set advert.loc` (v1.19.0+).
+  {
+    name: 'gps',
+    description: 'Show GPS state: on/off, activity, last fix and mode',
+    category: 'GPS',
+    responseFormat: '> on, active|waiting|inactive|off(hw), <n> sats <age> ago | no fix, continuous|periodic (<s>s)   or   > off, <mode>',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps on',
+    description: 'Turn GPS on',
+    category: 'GPS',
+    responseFormat: 'OK or "Error, gps toggle not found"',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps off',
+    description: 'Turn GPS off',
+    category: 'GPS',
+    responseFormat: 'OK or "Error, gps toggle not found"',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps sync',
+    description: "Set the node's clock from GPS time",
+    category: 'GPS',
+    responseFormat: 'OK',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps setloc',
+    description: 'Save the current GPS position as the node lat/lon (GPS builds only)',
+    category: 'GPS',
+    responseFormat: 'OK',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps fix',
+    description: 'Show the current or last GPS fix (v1.19.0+)',
+    category: 'GPS',
+    responseFormat: '> Fix (n sat): <lat>, <lon>  /  > Fix <age> ago (n sat): <lat>, <lon>  /  > No fix',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps once',
+    description: 'Get one GPS fix now, turning GPS on or waking it if needed (v1.19.0+)',
+    category: 'GPS',
+    responseFormat: 'OK - turning on and acquiring | waking gps | gps already on',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps once -s',
+    description: 'Get one GPS fix now and also set the clock from GPS time (v1.19.0+)',
+    category: 'GPS',
+    responseFormat: 'OK - <state>',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps period',
+    description: 'Get (no value) or set (with value) the GPS acquisition period; setting also turns GPS on (v1.19.0+)',
+    category: 'GPS',
+    params: [
+      {
+        name: 'period',
+        type: 'string',
+        description: 'Leave empty to read. 0 = continuous; otherwise a number with optional unit s, m, h or d (seconds by default), e.g. 30m',
+        required: false,
+      },
+    ],
+    responseFormat: '> <seconds> or "> 0 (continuous)"; OK when set',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps firstfix',
+    description: 'Get (no value) or set (with value) how long GPS may try for a first fix (v1.19.0+)',
+    category: 'GPS',
+    params: [
+      {
+        name: 'timeout',
+        type: 'string',
+        description: 'Leave empty to read. 0 = no limit; otherwise up to 1d, with optional unit s, m, h or d, e.g. 10m',
+        required: false,
+      },
+    ],
+    responseFormat: '> <seconds> or "> 0 (no limit)"; OK when set',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps fix_stats',
+    description: 'Show time-to-first-fix statistics (v1.19.0+)',
+    category: 'GPS',
+    responseFormat: '> ttf:<last>/<max> ok:<n> miss:<n>',
+    remoteOnly: true,
+  },
+  {
+    name: 'gps diag',
+    description: 'Show GPS receiver diagnostics (v1.18.0+)',
+    category: 'GPS',
+    responseFormat: '> req:<0|1> <diagnostics>',
     remoteOnly: true,
   },
 ];

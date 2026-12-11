@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { anyFirmwareUpdate } from './firmware-notice';
 import { subscribeRelay } from './chat/event-relay';
+import { SPAM_RULES_UPDATED_EVENT } from './chat/message-store';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { HomeAssistant, PanelConfig, Contact, Channel, MeshCoreDevice } from './types';
 import type { TraceResult } from './api';
@@ -120,8 +121,11 @@ export class MeshCorePanel extends LitElement {
         background: var(--card-background-color, #fff);
         border-bottom: 1px solid var(--divider-color, #e0e0e0);
         flex-shrink: 0;
-        gap: 12px;
       }
+
+      /* Flex item spacing in this file uses margins, not flex gap (ignored
+         before Safari 14.1 and Chrome 84). */
+      .panel-header > * + * { margin-left: 12px; }
 
       .panel-title {
         font-size: 18px;
@@ -148,9 +152,13 @@ export class MeshCorePanel extends LitElement {
         flex-direction: row;
         align-items: center;
         justify-content: center;
-        gap: 6px;
         min-width: 0; /* allow children to shrink in narrow header */
       }
+
+      /* 6px between name and prefix in the row layout (the menu list is
+         absolutely positioned and takes no spacing). */
+      .device-info-wrap > .device-prefix,
+      .device-switcher > .device-prefix { margin-left: 6px; }
 
       .device-switcher {
         position: relative; /* anchor for absolute caret in column mode */
@@ -158,7 +166,6 @@ export class MeshCorePanel extends LitElement {
         flex-direction: row;
         align-items: center;
         justify-content: center;
-        gap: 6px;
         padding: 8px 12px;
         border: 1px solid var(--divider-color, #e0e0e0);
         border-radius: 8px;
@@ -178,8 +185,9 @@ export class MeshCorePanel extends LitElement {
         background: var(--secondary-background-color, rgba(0, 0, 0, 0.04));
       }
 
+      /* 4px of its own plus the 6px between items. */
       .device-switcher-caret {
-        margin-left: 4px;
+        margin-left: 10px;
         opacity: 0.6;
         font-size: 11px;
       }
@@ -213,7 +221,6 @@ export class MeshCorePanel extends LitElement {
         align-items: flex-start;
         padding: 8px 12px;
         cursor: pointer;
-        gap: 0;
       }
 
       .device-switcher-menu li:hover {
@@ -249,7 +256,11 @@ export class MeshCorePanel extends LitElement {
         flex-direction: column;
         align-items: flex-end;
         justify-content: center;
-        gap: 0;
+      }
+
+      :host([narrow]) .device-info-wrap > .device-prefix,
+      :host([narrow]) .device-switcher > .device-prefix {
+        margin-left: 0;
       }
 
       :host([narrow]) .device-switcher {
@@ -274,7 +285,10 @@ export class MeshCorePanel extends LitElement {
           flex-direction: column;
           align-items: flex-end;
           justify-content: center;
-          gap: 0;
+        }
+        .device-info-wrap > .device-prefix,
+        .device-switcher > .device-prefix {
+          margin-left: 0;
         }
         .device-switcher {
           padding-right: 28px;
@@ -313,21 +327,25 @@ export class MeshCorePanel extends LitElement {
       .header-left {
         display: flex;
         align-items: center;
-        gap: 12px;
         flex: 1;
       }
+
+      .header-left > * + * { margin-left: 12px; }
 
       .header-right {
         display: flex;
         align-items: center;
-        gap: 12px;
         flex-shrink: 0;
       }
+
+      .header-right > * + * { margin-left: 12px; }
+
+      /* The dot is followed by a text label. */
+      .connection-status > .status-dot { margin-right: 6px; }
 
       .connection-status {
         display: flex;
         align-items: center;
-        gap: 6px;
         padding: 4px 10px;
         border-radius: 12px;
         font-size: 12px;
@@ -362,10 +380,11 @@ export class MeshCorePanel extends LitElement {
         background: var(--error-color, #db4437);
       }
 
+      .battery-indicator > * + * { margin-left: 8px; }
+
       .battery-indicator {
         display: flex;
         align-items: center;
-        gap: 8px;
         font-size: 12px;
         font-weight: 500;
         color: var(--secondary-text-color);
@@ -423,9 +442,10 @@ export class MeshCorePanel extends LitElement {
           padding: 0;
           border: none;
           background: none !important;
-          gap: 0;
           font-size: 0;
         }
+
+        .connection-status > .status-dot { margin-right: 0; }
 
         .connection-status .status-dot {
           width: 8px;
@@ -434,10 +454,6 @@ export class MeshCorePanel extends LitElement {
 
         .battery-pct {
           display: none;
-        }
-
-        .battery-indicator {
-          gap: 0;
         }
 
         .battery-icon {
@@ -651,6 +667,16 @@ export class MeshCorePanel extends LitElement {
       },
     ).then(unsubscribe => this._keepSubscription(unsubscribe, generation)).catch(() => {
       // Refused or unavailable for this user: no live channel or unread updates.
+    });
+
+    // Spam rules changed: hidden messages leave or rejoin the unread
+    // counts and the chat order. A separate subscription, because a
+    // backend without the spam filter refuses a list with an unknown event.
+    subscribeRelay(this.hass, [SPAM_RULES_UPDATED_EVENT], {}, (event) => {
+      const data = event.data as { entry_id?: string };
+      if (data?.entry_id === this._selectedEntryId) this._loadUnreadCounts();
+    }).then(unsubscribe => this._keepSubscription(unsubscribe, generation)).catch(() => {
+      // Older backend: counts catch up on the next unread update.
     });
 
     if (!this.hass.connection.subscribeEvents) return;

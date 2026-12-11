@@ -80,7 +80,10 @@ export class MessageRateChart extends LitElement {
       margin-bottom: 4px;
       color: var(--secondary-text-color, #727272);
     }
-    .tt-row { display: flex; align-items: center; gap: 6px; line-height: 1.5; }
+    /* Item spacing uses margins, not flex gap (ignored before Safari 14.1
+       and Chrome 84). */
+    .tt-row { display: flex; align-items: center; line-height: 1.5; }
+    .tt-row > * + * { margin-left: 6px; }
     .tt-row .sw {
       display: inline-block;
       width: 12px;
@@ -91,19 +94,22 @@ export class MessageRateChart extends LitElement {
     .tt-row .sw.dashed { border-top-style: dashed; }
     .tt-row .lbl { flex: 1; padding-right: 8px; }
     .tt-row .val { font-variant-numeric: tabular-nums; text-align: right; }
+    /* A wrapping row: each item carries the space on its left and top and
+       the row pulls back by the same amount (6px - 14px = -8px on top). */
     .legend {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
-      margin-top: 6px;
+      margin: -8px 0 0 -14px;
     }
+    .legend > * { margin: 14px 0 0 14px; }
     .legend-item {
       display: flex;
       align-items: center;
-      gap: 6px;
       font-size: 11px;
       color: var(--secondary-text-color);
     }
+    /* The line swatch is followed by a text label. */
+    .legend-item > .legend-line { margin-right: 6px; }
     .legend-line {
       display: inline-block;
       width: 16px;
@@ -195,6 +201,12 @@ export class MessageRateChart extends LitElement {
     const idx = this._indexFromEvent(e);
     if (idx != null && idx !== this._hoverIndex) this._hoverIndex = idx;
   };
+
+  /** Close the tooltip, for example when a long press opens a window over
+   *  the chart (the press itself toggled the tooltip on). */
+  closeTooltip(): void {
+    this._hoverIndex = null;
+  }
 
   // Tap toggles: tapping the active column dismisses it, tapping another moves it.
   private _onPointerDown = (e: PointerEvent) => {

@@ -70,8 +70,11 @@ export const panelStyles = css`
     background: var(--card-background-color, #fff);
     border-bottom: 1px solid var(--divider-color, #e0e0e0);
     flex-shrink: 0;
-    gap: 12px;
   }
+
+  /* Spacing between flex items is set with margins, not the flex gap
+     property, which Safari before 14.1 and Chrome before 84 ignore. */
+  .panel-header > * + * { margin-left: 12px; }
 
   .panel-title {
     font-size: 18px;
@@ -99,7 +102,6 @@ export const panelStyles = css`
   /* === Tab Bar === */
   .tab-bar {
     display: flex;
-    gap: 0;
     padding: 0;
     background: var(--card-background-color, #fff);
     border-bottom: 1px solid var(--divider-color, #e0e0e0);
@@ -152,7 +154,6 @@ export const panelStyles = css`
     display: flex;
     width: 100%;
     height: 100%;
-    gap: 0;
   }
 
   /* === Message Bubble Styles === */
@@ -268,7 +269,6 @@ export const panelStyles = css`
   .date-separator {
     display: flex;
     align-items: center;
-    gap: 12px;
     margin: 16px 0 12px;
     color: var(--date-separator-color);
     font-size: 12px;
@@ -283,16 +283,20 @@ export const panelStyles = css`
     background: var(--divider-color, #e0e0e0);
   }
 
+  .date-separator::before { margin-right: 12px; }
+  .date-separator::after { margin-left: 12px; }
+
   /* === Contact Card === */
   .contact-card {
     display: flex;
     align-items: center;
-    gap: 12px;
     padding: 12px;
     border-bottom: 1px solid var(--divider-color, #e0e0e0);
     cursor: pointer;
     transition: background 0.15s;
   }
+
+  .contact-card > * + * { margin-left: 12px; }
 
   .contact-card:hover {
     background: rgba(0, 0, 0, 0.02);
@@ -428,12 +432,13 @@ export const panelStyles = css`
   .input-area {
     display: flex;
     align-items: flex-end;
-    gap: 8px;
     padding: 8px 12px 12px;
     border-top: 1px solid var(--divider-color, #e0e0e0);
     background: var(--input-bg);
     flex-shrink: 0;
   }
+
+  .input-area > * + * { margin-left: 8px; }
 
   .input-area textarea {
     flex: 1;
@@ -527,8 +532,10 @@ export const panelStyles = css`
     padding: 24px;
     color: var(--secondary-text-color);
     font-size: 14px;
-    gap: 8px;
   }
+
+  /* The spinner is followed by a text label. */
+  .loading-state > .loading-spinner { margin-right: 8px; }
 
   .loading-spinner {
     width: 20px;
@@ -549,7 +556,6 @@ export const panelStyles = css`
   .error-state {
     display: flex;
     align-items: center;
-    gap: 8px;
     padding: 12px 16px;
     color: var(--error-color);
     font-size: 13px;
@@ -557,6 +563,10 @@ export const panelStyles = css`
     border-radius: 8px;
     margin: 8px 12px;
   }
+
+  /* Either an icon followed by text, or two elements. */
+  .error-state > svg { margin-right: 8px; }
+  .error-state > * + * { margin-left: 8px; }
 
   /* === Delivery Status === */
   .delivery-status {
@@ -597,10 +607,11 @@ export const panelStyles = css`
   }
 
   /* === Device Cards === */
+  .device-card > * + * { margin-top: 12px; }
+
   .device-card {
     display: flex;
     flex-direction: column;
-    gap: 12px;
     padding: 12px;
     border: 1px solid var(--divider-color, #e0e0e0);
     border-radius: 8px;
@@ -623,8 +634,9 @@ export const panelStyles = css`
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
   }
+
+  .device-header > * + * { margin-left: 8px; }
 
   .device-name {
     font-size: 14px;
@@ -644,7 +656,7 @@ export const panelStyles = css`
   .device-stats {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    grid-gap: 8px;
   }
 
   .device-stat {
@@ -657,12 +669,16 @@ export const panelStyles = css`
     color: var(--primary-text-color);
   }
 
+  /* A wrapping row: each item carries the spacing on its left and top, and
+     the row pulls back by the same amount, so the first item of every line
+     and the first line sit where they would with a gap. */
   .device-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 4px;
+    margin: -2px 0 0 -6px;
   }
+
+  .device-actions > * { margin: 6px 0 0 6px; }
 
   .device-action-btn {
     padding: 6px 10px;
@@ -787,8 +803,9 @@ export const panelStyles = css`
   .form-toggle {
     display: flex;
     align-items: center;
-    gap: 8px;
   }
+
+  .form-toggle > * + * { margin-left: 8px; }
 
   .form-toggle input[type='checkbox'] {
     width: 18px;
@@ -877,9 +894,10 @@ export const panelStyles = css`
     padding: 16px;
   }
 
+  .dialog-footer > * + * { margin-left: 8px; }
+
   .dialog-footer {
     display: flex;
-    gap: 8px;
     justify-content: flex-end;
     padding: 16px;
     border-top: 1px solid var(--divider-color, #e0e0e0);
@@ -969,13 +987,15 @@ export const panelStyles = css`
   .channel-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
   }
+
+  .channel-list > * + * { margin-top: 8px; }
+
+  .channel-item > * + * { margin-left: 12px; }
 
   .channel-item {
     display: flex;
     align-items: center;
-    gap: 12px;
     padding: 12px;
     border: 1px solid var(--divider-color, #e0e0e0);
     border-radius: 6px;
@@ -1006,8 +1026,9 @@ export const panelStyles = css`
 
   .channel-item-actions {
     display: flex;
-    gap: 6px;
   }
+
+  .channel-item-actions > * + * { margin-left: 6px; }
 
   .channel-action-btn {
     padding: 6px 10px;

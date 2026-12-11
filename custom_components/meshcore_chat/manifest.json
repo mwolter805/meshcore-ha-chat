@@ -9,6 +9,6 @@
   "integration_type": "service",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/mwolter805/meshcore-ha-chat/issues",
-  "requirements": [],
-  "version": "0.4.0"
+  "requirements": ["regex>=2024.11.6"],
+  "version": "0.5.0"
 }

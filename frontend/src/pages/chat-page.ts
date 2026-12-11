@@ -5,7 +5,8 @@ import { MessageStore } from '../chat/message-store';
 import { UnreadController, markReadTailKey, pillLabel } from '../chat/unread-controller';
 import { buildRenderItems } from '../chat/message-parser';
 import { discoverChannelEntity, discoverContactEntity } from '../chat/entity-resolver';
-import { sendDirectMessage, sendChannelMessage } from '../api';
+import { sendDirectMessage, sendChannelMessage, saveSpamRule } from '../api';
+import { HIDE_ICON_PATH, SHOW_ICON_PATH } from '../utils/icons';
 import {
   describeSendFailure,
   describeSendFailedEvent,
@@ -15,10 +16,12 @@ import {
   type SendFailedEvent,
 } from '../chat/send-failure';
 import { subscribeRelay } from '../chat/event-relay';
+import { watchMediaQuery } from '../utils/media-query';
 import {
   AT_BOTTOM_THRESHOLD_PX,
   LAZY_LOAD_TRIGGER_PX,
 } from '../constants';
+import { MessageTimeController, ShowHopsController } from '../components/chat-settings';
 import '../components/conversation-list';
 import '../components/manage-dialog';
 import '../components/message-bubble';
@@ -55,6 +58,11 @@ export class ChatPage extends LitElement {
    * in the controller.)
    */
   @property({ type: Object }) lastRead: Record<string, string> = {};
+
+  // This browser's "Message time" and "Show hop count" settings (the
+  // Settings tab's Chat card), passed to every message bubble.
+  private _messageTime = new MessageTimeController(this);
+  private _showHops = new ShowHopsController(this);
 
   @state() private _messageStore: MessageStore | null = null;
   /** Unsubscribe handle for the `UnreadController` subscription. */
@@ -179,14 +187,23 @@ export class ChatPage extends LitElement {
     }
   }
   @state() private _viewportNarrow = false;
-  private _mediaQuery: MediaQueryList | null = null;
-  private _mediaHandler: ((e: MediaQueryListEvent) => void) | null = null;
+  private _stopMediaWatch: (() => void) | null = null;
   @state() private _narrowShowMessages = false;
   @state() private _manageOpen = false;
   // Tab the manage dialog opens on: 'contacts' from the list's Manage
   // button, 'channels' from the header scope chip.
   @state() private _manageInitialTab: 'contacts' | 'channels' = 'contacts';
   @state() private _searchOpen = false;
+  /**
+   * Show messages that spam rules hide (dimmed). Starts off, and switches
+   * off again on reload and on every conversation change.
+   */
+  @state() private _showHidden = false;
+  /** A short note after "Hide this sender" (saved, or why it failed). */
+  @state() private _hideNotice: string | null = null;
+  private _hideNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Oldest message id when older messages were last loaded because all were hidden. */
+  private _autoLoadedBefore: string | null = null;
   @state() private _currentEntityId: string | null = null;
   @state() private _conversationResolved = false;
   @state() private _pendingScroll: 'bottom' | 'last-read' | null = null;
@@ -224,7 +241,6 @@ export class ChatPage extends LitElement {
       display: flex;
       width: 100%;
       height: 100%;
-      gap: 0;
     }
 
     .chat-main {
@@ -266,10 +282,13 @@ export class ChatPage extends LitElement {
       border-radius: 3px;
     }
 
+    /* Flex item spacing in this file uses margins, not flex gap (ignored
+       before Safari 14.1 and Chrome 84). */
+    .input-area > * + * { margin-left: 8px; }
+
     .input-area {
       display: flex;
       align-items: flex-end;
-      gap: 8px;
       padding: 8px 12px 12px;
       border-top: 1px solid var(--divider-color, #e0e0e0);
       background: var(--input-bg);
@@ -371,10 +390,11 @@ export class ChatPage extends LitElement {
       opacity: 0.7;
     }
 
+    .error-state > * + * { margin-left: 8px; }
+
     .error-state {
       display: flex;
       align-items: center;
-      gap: 8px;
       padding: 12px 16px;
       color: var(--error-color, #db4437);
       font-size: 13px;
@@ -390,8 +410,10 @@ export class ChatPage extends LitElement {
       padding: 24px;
       color: var(--secondary-text-color, #727272);
       font-size: 14px;
-      gap: 8px;
     }
+
+    /* The spinner is followed by a text label. */
+    .loading-state > .loading-spinner { margin-right: 8px; }
 
     .loading-older {
       display: flex;
@@ -414,10 +436,14 @@ export class ChatPage extends LitElement {
       }
     }
 
+    .date-separator::before,
+    .unread-divider::before { margin-right: 12px; }
+    .date-separator::after,
+    .unread-divider::after { margin-left: 12px; }
+
     .date-separator {
       display: flex;
       align-items: center;
-      gap: 12px;
       margin: 16px 0 12px;
       color: var(--secondary-text-color, #727272);
       font-size: 12px;
@@ -435,7 +461,6 @@ export class ChatPage extends LitElement {
     .unread-divider {
       display: flex;
       align-items: center;
-      gap: 12px;
       margin: 12px 0;
       color: var(--error-color, #db4437);
       font-size: 12px;
@@ -494,7 +519,6 @@ export class ChatPage extends LitElement {
     .scope-chip {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
       margin-left: 8px;
       padding: 1px 8px;
       border: none;
@@ -528,9 +552,10 @@ export class ChatPage extends LitElement {
     .chat-header-actions {
       display: flex;
       align-items: center;
-      gap: 4px;
       margin-left: auto;
     }
+
+    .chat-header-actions > * + * { margin-left: 4px; }
 
     .header-action-btn {
       display: flex;
@@ -549,6 +574,33 @@ export class ChatPage extends LitElement {
 
     .header-action-btn:hover {
       background: rgba(0, 0, 0, 0.05);
+      color: var(--primary-text-color);
+    }
+
+    .hidden-toggle {
+      position: relative;
+    }
+
+    .hidden-toggle.active {
+      color: var(--primary-color, #03a9f4);
+    }
+
+    .hidden-dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--primary-color, #03a9f4);
+    }
+
+    .hide-notice {
+      margin: 8px 16px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12);
       color: var(--primary-text-color);
     }
 
@@ -640,12 +692,14 @@ export class ChatPage extends LitElement {
     }
     // Use matchMedia for reliable viewport-based narrow detection
     // 870px matches HA's own narrow threshold (companion app WebViews report wider CSS viewports)
-    this._mediaQuery = window.matchMedia('(max-width: 870px)');
-    this._viewportNarrow = this._mediaQuery.matches;
-    this._mediaHandler = (e: MediaQueryListEvent) => {
-      this._viewportNarrow = e.matches;
-    };
-    this._mediaQuery.addEventListener('change', this._mediaHandler);
+    // (watchMediaQuery also covers Safari before 14, which lacks
+    // MediaQueryList.addEventListener.)
+    this._stopMediaWatch?.();
+    const watch = watchMediaQuery('(max-width: 870px)', (matches) => {
+      this._viewportNarrow = matches;
+    });
+    this._viewportNarrow = watch.matches;
+    this._stopMediaWatch = watch.stop;
   }
 
   disconnectedCallback() {
@@ -667,11 +721,8 @@ export class ChatPage extends LitElement {
     // cannot fire against a torn-down chat-page. The controller itself
     // is NOT destroyed (it outlives chat-page).
     this.unread?.endConversation();
-    if (this._mediaQuery && this._mediaHandler) {
-      this._mediaQuery.removeEventListener('change', this._mediaHandler);
-      this._mediaQuery = null;
-      this._mediaHandler = null;
-    }
+    this._stopMediaWatch?.();
+    this._stopMediaWatch = null;
   }
 
   updated(changedProperties: Map<string, unknown>) {
@@ -784,6 +835,26 @@ export class ChatPage extends LitElement {
     // of races where lastRead/unreadCounts may not yet be loaded
     // when an automatic selection happens.
 
+    // Every loaded message is hidden: load older ones so there is something
+    // to read (once per oldest message, so a failed load is not retried
+    // on every render).
+    const hiddenStore = this._messageStore;
+    if (
+      hiddenStore &&
+      !this._showHidden &&
+      !hiddenStore.loading &&
+      !hiddenStore.loadingOlder &&
+      hiddenStore.hasOlderMessages &&
+      hiddenStore.messages.length > 0 &&
+      this._visibleMessages().length === 0
+    ) {
+      const oldestId = hiddenStore.messages[0].id;
+      if (oldestId !== this._autoLoadedBefore) {
+        this._autoLoadedBefore = oldestId;
+        void hiddenStore.loadOlderMessages();
+      }
+    }
+
     // Handle pending scroll after render — wait until the store finishes loading
     // so we scroll against a fully-rendered message list, not an empty container.
     if (this._pendingScroll) {
@@ -834,6 +905,7 @@ export class ChatPage extends LitElement {
                 <button class="back-button" @click=${() => (this._narrowShowMessages = false)}>← Back</button>
                 <span class="narrow-conv-name">${this._getConversationName()}${this._renderScopeChip()}</span>
                 <div class="chat-header-actions">
+                  ${this._renderHiddenToggle()}
                   <button class="header-action-btn" title="Search messages" aria-label="Search messages" @click=${() => { this._searchOpen = !this._searchOpen; }}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
                 </div>
               </div>
@@ -903,6 +975,7 @@ export class ChatPage extends LitElement {
                 ${this._getConversationName()}${this._renderScopeChip()}
               </div>
               <div class="chat-header-actions">
+                ${this._renderHiddenToggle()}
                 <button class="header-action-btn" title="Search messages" aria-label="Search messages" @click=${() => { this._searchOpen = !this._searchOpen; }}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
               </div>
             </div>
@@ -916,6 +989,7 @@ export class ChatPage extends LitElement {
               .entryId=${this.config?.entry_id}
               .entityId=${this._currentEntityId || undefined}
               .meshNodeName=${this.config?.node_name}
+              .includeHidden=${this._showHidden}
               @result-selected=${this._onSearchResultSelected}
               @search-close=${() => { this._searchOpen = false; }}
             ></meshcore-message-search>
@@ -957,7 +1031,8 @@ export class ChatPage extends LitElement {
       `;
     }
 
-    const messages = this._messageStore.messages;
+    const messages = this._visibleMessages();
+    const onlyHidden = messages.length === 0 && this._messageStore.messages.length > 0;
     const renderItems = buildRenderItems(messages, {
       group_messages: this.config?.group_messages ?? true,
       group_timeout: this.config?.group_timeout ?? 300,
@@ -965,7 +1040,7 @@ export class ChatPage extends LitElement {
     });
 
     return html`
-      <div class="chat-container" @reply-to-sender=${this._onReplyToSender} @scroll=${this._onChatScroll}>
+      <div class="chat-container" @reply-to-sender=${this._onReplyToSender} @hide-sender=${this._onHideSender} @scroll=${this._onChatScroll}>
         ${this._messageStore.loadingOlder
           ? html`<div class="loading-older"><div class="loading-spinner"></div></div>`
           : html``}
@@ -985,7 +1060,19 @@ export class ChatPage extends LitElement {
               </div>
             `
           : html``}
-        ${renderItems.length === 0 && !this._messageStore.loading
+        ${this._hideNotice
+          ? html`<div class="hide-notice" role="status">${this._hideNotice}</div>`
+          : html``}
+        ${renderItems.length === 0 && !this._messageStore.loading && onlyHidden
+          ? html`
+              <div class="empty-state">
+                <div class="empty-icon"><svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" opacity="0.5"><path d=${HIDE_ICON_PATH}/></svg></div>
+                <div class="empty-text">Only hidden messages here</div>
+                <div class="empty-subtext">Spam rules hide them. Use the eye button above to see them.</div>
+              </div>
+            `
+          : html``}
+        ${renderItems.length === 0 && !this._messageStore.loading && !onlyHidden
           ? html`
               <div class="empty-state">
                 <div class="empty-icon"><svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" opacity="0.5"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 2l5 5h-5V4zM6 20V4h5v7h7v9H6z"/></svg></div>
@@ -1026,6 +1113,54 @@ export class ChatPage extends LitElement {
     `;
   }
 
+  /** Loaded messages to show: hidden ones only while the eye button is on. */
+  private _visibleMessages() {
+    const all = this._messageStore?.messages ?? [];
+    return this._showHidden ? all : all.filter((m) => !m.hidden);
+  }
+
+  /**
+   * The eye button beside search. A dot means this conversation has
+   * messages that spam rules hide; pressing it shows them, dimmed.
+   */
+  private _renderHiddenToggle() {
+    const count = this._messageStore?.hiddenCount ?? 0;
+    const label = this._showHidden
+      ? 'Stop showing hidden messages'
+      : count > 0
+        ? `Show ${count} hidden message${count === 1 ? '' : 's'}`
+        : 'Show hidden messages (none here)';
+    return html`
+      <button
+        class="header-action-btn hidden-toggle ${this._showHidden ? 'active' : ''}"
+        title=${label}
+        aria-label=${label}
+        aria-pressed=${this._showHidden ? 'true' : 'false'}
+        @click=${() => { this._showHidden = !this._showHidden; }}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d=${this._showHidden ? SHOW_ICON_PATH : HIDE_ICON_PATH}/></svg>
+        ${count > 0 ? html`<span class="hidden-dot" aria-hidden="true"></span>` : html``}
+      </button>
+    `;
+  }
+
+  private _onHideSender = async (e: CustomEvent<{ sender: string }>) => {
+    const sender = e.detail?.sender;
+    const entryId = this.config?.entry_id;
+    if (!sender || !entryId || !this.hass) return;
+    let note: string;
+    try {
+      await saveSpamRule(this.hass, entryId, { exactSender: sender });
+      note = `Messages from ${sender} are now hidden. Settings → Spam filter brings them back.`;
+      void this._messageStore?.refreshHidden();
+    } catch (err) {
+      const reason = (err as { message?: string })?.message;
+      note = `Could not hide ${sender}${reason ? `: ${reason}` : '.'}`;
+    }
+    this._hideNotice = note;
+    if (this._hideNoticeTimer) clearTimeout(this._hideNoticeTimer);
+    this._hideNoticeTimer = setTimeout(() => { this._hideNotice = null; }, 6000);
+  };
+
   private _renderItemsWithDivider(renderItems: Array<any>) {
     const results: any[] = [];
     let messageIdx = 0;
@@ -1064,7 +1199,9 @@ export class ChatPage extends LitElement {
       results.push(html`
         <meshcore-message-bubble
           .group=${item.group}
-          .timestampFormat=${this.config?.timestamp_format ?? 'relative'}></meshcore-message-bubble>
+          .canHide=${this.hass?.user?.is_admin === true}
+          .timestampFormat=${this._messageTime.value}
+          .showHops=${this._showHops.value}></meshcore-message-bubble>
       `);
       messageIdx++;
     }
@@ -1161,6 +1298,8 @@ export class ChatPage extends LitElement {
 
   private _onConversationSelected() {
     this._restoreFailedDraft();
+    // Hidden messages start hidden again in every conversation.
+    this._showHidden = false;
     if (this.selectedId && this._messageStore && this.config && this.hass) {
       const conversation = this.conversations.find((c) => {
         if ('pubkey_prefix' in c) {
@@ -1768,7 +1907,13 @@ export class ChatPage extends LitElement {
   }
 
   private _onSearchResultSelected(e: CustomEvent) {
-    const { entityId, messageId, timestamp } = e.detail;
+    const { entityId, messageId, timestamp, hidden } = e.detail;
+    // Opening another conversation switches the eye button off, as any
+    // conversation change does, unless the chosen result is itself hidden
+    // (it would not be shown otherwise).
+    if (entityId && entityId !== this._currentEntityId && !hidden) {
+      this._showHidden = false;
+    }
     // Find the conversation matching this entity and select it
     if (entityId && this._messageStore) {
       this._messageStore.switchEntity(entityId);

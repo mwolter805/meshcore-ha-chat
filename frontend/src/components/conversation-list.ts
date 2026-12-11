@@ -47,8 +47,11 @@ export class ConversationList extends LitElement {
       align-items: center;
       justify-content: space-between;
       padding: 12px 12px 0;
-      gap: 8px;
     }
+
+    /* Item spacing uses margins, not flex gap (ignored before Safari 14.1
+       and Chrome 84). */
+    .sidebar-header > * + * { margin-left: 8px; }
 
     .sidebar-title {
       font-size: 16px;
@@ -80,9 +83,10 @@ export class ConversationList extends LitElement {
     .filter-bar {
       display: flex;
       padding: 12px 12px 8px;
-      gap: 4px;
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
     }
+
+    .filter-bar > * + * { margin-left: 4px; }
 
     .filter-btn {
       flex: 1;
@@ -128,10 +132,11 @@ export class ConversationList extends LitElement {
       border-radius: 3px;
     }
 
+    .conversation-item > * + * { margin-left: 12px; }
+
     .conversation-item {
       display: flex;
       align-items: center;
-      gap: 12px;
       padding: 12px;
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
       cursor: pointer;

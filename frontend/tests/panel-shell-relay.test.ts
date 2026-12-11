@@ -82,9 +82,12 @@ describe('panel shell event subscriptions', () => {
   it('gets the three events through the relay, for a user who is not an administrator', async () => {
     const m = makeHass({ relay: 'ok', events: 'refused' });
     await mountPanel(m.hass);
-    expect(m.relayCalls).toHaveLength(1);
+    // The three events in one subscription; the spam-rule event in its own,
+    // so an older backend that does not know it cannot refuse the three.
+    expect(m.relayCalls).toHaveLength(2);
     expect(m.relayCalls[0].msg.type).toBe('meshcore_chat/subscribe_events');
     expect([...(m.relayCalls[0].msg.events as string[])].sort()).toEqual([...EVENTS].sort());
+    expect(m.relayCalls[1].msg.events).toEqual(['meshcore_chat_spam_rules_updated']);
     // Home Assistant's own feed is not used for them (it would be refused).
     expect(m.eventCalls.map((c) => c.type)).not.toEqual(expect.arrayContaining(EVENTS));
   });

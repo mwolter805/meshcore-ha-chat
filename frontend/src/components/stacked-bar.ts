@@ -67,8 +67,10 @@ export class StackedBar extends LitElement {
       border-radius: 4px;
       overflow: hidden;
       display: flex;
-      gap: 1px;
     }
+    /* Item spacing in this component uses margins, not flex gap (ignored
+       before Safari 14.1 and Chrome 84). */
+    .stat-bar > * + * { margin-left: 1px; }
     .stat-bar-segment {
       height: 100%;
       transition: width 0.4s ease;
@@ -83,20 +85,22 @@ export class StackedBar extends LitElement {
     .stat-bar-segment.rx      { background: var(--good, #4caf50); }
     .stat-bar-segment.idle    { background: transparent; }
 
+    /* A wrapping row: each item carries the space on its left and top
+       (4px between lines), and the row pulls back by the same amount. */
     .stat-bar-legend {
       display: flex;
       flex-wrap: wrap;
-      gap: 4px 12px;
-      margin-top: 4px;
+      margin: 0 0 0 -12px;
       font-size: 11px;
       color: var(--secondary-text-color);
     }
+    .stat-bar-legend > * { margin: 4px 0 0 12px; }
     .stat-bar-legend > span {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
       white-space: nowrap;
     }
+    .stat-bar-legend > span > .legend-swatch { margin-right: 4px; }
     .legend-swatch {
       width: 8px;
       height: 8px;
@@ -115,11 +119,12 @@ export class StackedBar extends LitElement {
       border: 1px solid var(--secondary-text-color);
     }
 
+    /* 2px from the bar: -2px here plus the items' 4px. */
     .stat-bar-legend.inline {
-      gap: 4px 8px;
-      margin-top: 2px;
+      margin: -2px 0 0 -8px;
       font-size: 10px;
     }
+    .stat-bar-legend.inline > * { margin: 4px 0 0 8px; }
   `;
 
   private _denom(): number {

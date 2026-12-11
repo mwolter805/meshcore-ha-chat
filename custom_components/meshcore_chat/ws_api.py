@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import time
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -39,6 +40,16 @@ from .const import (
     MESHCORE_DOMAIN,
 )
 from .message_store import MessageStore
+from .spam_filter import (
+    EVENT_SPAM_RULES_UPDATED,
+    FIELD_SENDER,
+    FIELDS,
+    MAX_PATTERN_LENGTH,
+    MAX_RULES,
+    SpamRuleError,
+    exact_sender_pattern,
+    get_spam_filter,
+)
 from .unread_tracking import EVENT_UNREAD_UPDATED
 from .utils import entry_flood_scopes, format_entity_id, sanitize_name
 
@@ -462,13 +473,18 @@ def async_register_ws_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_add_contact)
     websocket_api.async_register_command(hass, ws_remove_contact)
     websocket_api.async_register_command(hass, ws_trace)
-    websocket_api.async_register_command(hass, ws_get_blocked_contacts)
-    websocket_api.async_register_command(hass, ws_set_contact_blocked)
+
+    # Spam filter (per-radio hide rules)
+    websocket_api.async_register_command(hass, ws_get_spam_rules)
+    websocket_api.async_register_command(hass, ws_save_spam_rule)
+    websocket_api.async_register_command(hass, ws_delete_spam_rule)
+    websocket_api.async_register_command(hass, ws_check_hidden)
 
     # Paginated contacts & counts
     websocket_api.async_register_command(hass, ws_get_contacts_paginated)
     websocket_api.async_register_command(hass, ws_get_node_counts)
     websocket_api.async_register_command(hass, ws_clear_discovered_contacts)
+    websocket_api.async_register_command(hass, ws_remove_discovered_contact)
 
     # Message store commands
     websocket_api.async_register_command(hass, ws_get_stored_messages)
@@ -729,13 +745,21 @@ async def ws_clear_discovered_contacts(
     if days_threshold is not None:
         removed = await coordinator._cleanup_stale_discovered_contacts(days_threshold)
     else:
-        # Clear all discovered contacts
+        # Clear all discovered contacts except those that are also added
+        # contacts: an added contact can keep its discovered record, and it
+        # shares its binary_sensor with it, so removing it here would take
+        # the added contact's sensor away.
         from homeassistant.helpers import entity_registry as er
         entity_registry = er.async_get(hass)
-        removed = len(coordinator._discovered_contacts)
         entry_id = coordinator.config_entry.entry_id
+        to_remove = [
+            public_key
+            for public_key in list(coordinator._discovered_contacts.keys())
+            if not _is_added_contact(coordinator, public_key)
+        ]
+        removed = len(to_remove)
 
-        for public_key in list(coordinator._discovered_contacts.keys()):
+        for public_key in to_remove:
             pubkey_prefix = public_key[:12]
             # The tracked set holds the FULL public key, and the integration
             # registers each contact binary_sensor with unique_id
@@ -748,8 +772,8 @@ async def ws_clear_discovered_contacts(
             )
             if entity_id:
                 entity_registry.async_remove(entity_id)
+            del coordinator._discovered_contacts[public_key]
 
-        coordinator._discovered_contacts.clear()
         invalidate = getattr(coordinator, "invalidate_contacts", None)
         if callable(invalidate):
             invalidate()
@@ -764,6 +788,121 @@ async def ws_clear_discovered_contacts(
         coordinator.async_set_updated_data(updated_data)
 
     connection.send_result(msg["id"], {"removed": removed})
+
+
+def _is_added_contact(coordinator, public_key: str) -> bool:
+    """Whether ``public_key`` is an added contact of this radio.
+
+    Checks both places the parent keeps added contacts: the coordinator's
+    ``_contacts`` (keyed by the first 12 characters of the key) and the
+    radio's own contact table on ``api.contacts`` (keyed by the full key;
+    a read-only mapping, not a dict, in meshcore-ha 3.x). A discovered
+    record can outlive the add, so being in the discovered list says
+    nothing about this.
+    """
+    key = public_key.lower()
+    contacts = getattr(coordinator, "_contacts", None)
+    if isinstance(contacts, Mapping):
+        if key[:12] in {str(k).lower() for k in contacts}:
+            return True
+        for contact in contacts.values():
+            if isinstance(contact, Mapping) and str(contact.get("public_key") or "").lower() == key:
+                return True
+    api_contacts = getattr(getattr(coordinator, "api", None), "contacts", None)
+    if isinstance(api_contacts, Mapping):
+        for full_key, contact in api_contacts.items():
+            if str(full_key).lower() == key:
+                return True
+            if isinstance(contact, Mapping) and str(contact.get("public_key") or "").lower() == key:
+                return True
+    return False
+
+
+# ─── meshcore_chat/remove_discovered_contact ────────────────────────
+# Removes one node from one radio's discovered list through the parent's
+# own remove_discovered_contact action. Administrators only.
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "meshcore_chat/remove_discovered_contact",
+        vol.Required("entry_id"): str,
+        vol.Required("public_key"): vol.All(str, vol.Match(r"^[0-9a-fA-F]{64}$")),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_remove_discovered_contact(hass, connection, msg):
+    """Remove one discovered node from the discovered list of one radio.
+
+    The parent's action logs and returns normally when its prefix matches
+    no contact or several, and it does not check for added contacts. So
+    this sends the full key, refuses an added contact before the call, and
+    checks afterwards that the record it saw is gone. A different record
+    under the same key means the node was removed and heard again at once,
+    which counts as removed.
+    """
+    entry_id = msg["entry_id"]
+    coordinator = _get_coordinator(hass, entry_id)
+    if not coordinator:
+        connection.send_error(msg["id"], "not_found", "No active MeshCore coordinator")
+        return
+    if not hass.services.has_service(MESHCORE_DOMAIN, "remove_discovered_contact"):
+        connection.send_error(
+            msg["id"],
+            "service_unavailable",
+            "The MeshCore integration has no remove_discovered_contact action",
+        )
+        return
+
+    wanted = msg["public_key"].lower()
+    if _is_added_contact(coordinator, wanted):
+        connection.send_error(
+            msg["id"], "is_added", "This node is an added contact, not a discovered one"
+        )
+        return
+
+    discovered = coordinator._discovered_contacts
+    matches = [key for key in list(discovered) if str(key).lower() == wanted]
+    if len(matches) != 1:
+        connection.send_error(
+            msg["id"], "not_found", "This node is not in the discovered list"
+        )
+        return
+    full_key = matches[0]
+    record = discovered[full_key]
+
+    try:
+        await hass.services.async_call(
+            MESHCORE_DOMAIN,
+            "remove_discovered_contact",
+            {"entry_id": entry_id, "pubkey_prefix": full_key},
+            blocking=True,
+            context=connection.context(msg),
+        )
+    except Exception as ex:
+        # A parent that raises when its prefix matches nothing can do so
+        # because the node left between the check above and the call (a
+        # cleanup or eviction ran). The node is gone either way, which is
+        # what the user asked for. Only a key that is gone altogether counts:
+        # a new record under it means the node was heard again and the
+        # parent refused for some other reason, so the node is still listed.
+        if full_key not in coordinator._discovered_contacts:
+            connection.send_result(msg["id"], {"removed": True})
+            return
+        _ws_send_error_safe(
+            connection, msg["id"], ex, handler="ws_remove_discovered_contact"
+        )
+        return
+
+    if coordinator._discovered_contacts.get(full_key) is record:
+        connection.send_error(
+            msg["id"],
+            "command_failed",
+            "The MeshCore integration did not remove the node",
+        )
+        return
+    connection.send_result(msg["id"], {"removed": True})
 
 
 # ─── meshcore/get_channels ──────────────────────────────────────────
@@ -2151,6 +2290,7 @@ async def ws_get_unread_counts(hass, connection, msg):
         return
     last_read = tracker.get_all_last_read()
     store = _get_store(hass, None)
+    spam_filter = get_spam_filter(hass)
     unread: dict[str, int] = {}
     last_message_at: dict[str, str] = {}
     if store is not None:
@@ -2161,12 +2301,24 @@ async def ws_get_unread_counts(hass, connection, msg):
         # round and cached for subsequent calls within this handler.
         for entity_id, meta in list(store.get_message_index().items()):
             cursor = last_read.get(entity_id)
-            count = await store.count_unread_after(entity_id, cursor)
+            filtering = spam_filter is not None and spam_filter.applies_to(entity_id)
+            if filtering:
+                # Hidden messages do not count as unread.
+                count = await spam_filter.async_count_unread(store, entity_id, cursor)
+            else:
+                count = await store.count_unread_after(entity_id, cursor)
             if count > 0:
                 unread[entity_id] = count
             # The newest message time, for the panel's "Latest activity"
-            # order. A missing, empty or malformed entry is left out.
-            last_ts = meta.get("last_message_ts") if isinstance(meta, dict) else None
+            # order. A missing, empty or malformed entry is left out. With
+            # hide rules, the newest message that is not hidden counts, so
+            # a hidden message does not move a chat up the list.
+            if filtering:
+                last_ts = await spam_filter.async_newest_visible_timestamp(
+                    entity_id, await store.conversation_messages(entity_id)
+                )
+            else:
+                last_ts = meta.get("last_message_ts") if isinstance(meta, dict) else None
             if isinstance(last_ts, str) and last_ts:
                 last_message_at[entity_id] = last_ts
     entry_id = msg.get("entry_id")
@@ -3203,82 +3355,179 @@ async def _ws_trace_explicit(
         )
 
 
-# ─── meshcore/get_blocked_contacts ──────────────────────────────────
-# Returns list of locally blocked contacts. Blocking is a client-side
-# UI preference stored in coordinator, not a device-level operation.
+# ================================================================
+# Spam filter commands
+# ================================================================
+# Rules hide messages in the panel; they never change stored messages
+# and block nothing on the radio. Each radio (upstream meshcore entry)
+# has its own rules. Any signed-in user may read them; only
+# administrators may change them. See ``spam_filter.py``.
+
+_SPAM_MAX_CHECK_IDS = 1000
+
+
+def _spam_radio(hass: HomeAssistant, entry_id: str) -> str | None:
+    """The radio's entry id when it names an active coordinator."""
+    coord = _resolve_coordinator(hass, entry_id)
+    return entry_id if coord is not None else None
+
+
+def _send_spam_rule_error(connection, msg_id: int, err: SpamRuleError) -> None:
+    code = "not_found" if err.reason == "not_found" else "invalid_format"
+    message = _t(f"spam_rule_{err.reason}")
+    if err.detail:
+        message = f"{message} ({err.detail})"
+    connection.send_error(msg_id, code, message)
 
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "meshcore_chat/get_blocked_contacts",
-        vol.Optional("entry_id"): str,
+        vol.Required("type"): "meshcore_chat/get_spam_rules",
+        vol.Required("entry_id"): str,
     }
 )
 @callback
-def ws_get_blocked_contacts(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict,
-) -> None:
-    """Return list of contacts that have been blocked locally."""
-    coordinator = _get_coordinator(hass, msg.get("entry_id"))
-    if not coordinator:
-        connection.send_error(msg["id"], "not_found", "No active MeshCore coordinator")
+def ws_get_spam_rules(hass, connection, msg):
+    """Return one radio's hide rules with their status and the limits."""
+    spam_filter = get_spam_filter(hass)
+    radio = _spam_radio(hass, msg["entry_id"])
+    if spam_filter is None or radio is None:
+        connection.send_error(msg["id"], "not_found", _t("spam_rule_no_radio"))
         return
-
-    # _blocked_contacts is a set of pubkey prefixes
-    blocked_prefixes = getattr(coordinator, "_blocked_contacts", set())
-    all_contacts = coordinator.get_all_contacts()
-
-    blocked = [
-        c for c in all_contacts
-        if c.get("public_key", "")[:12] in blocked_prefixes
-    ]
-
-    connection.send_result(msg["id"], {"contacts": blocked})
-
-
-# ─── meshcore/set_contact_blocked ───────────────────────────────────
-# Toggles the blocked state of a contact. This is a local UI preference
-# stored on the coordinator — no SDK call is made to the device.
+    connection.send_result(
+        msg["id"],
+        {
+            "rules": spam_filter.rules_for(radio),
+            "limits": {
+                "max_rules": MAX_RULES,
+                "max_pattern_length": MAX_PATTERN_LENGTH,
+            },
+        },
+    )
 
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "meshcore_chat/set_contact_blocked",
-        vol.Required("public_key"): str,
-        vol.Required("blocked"): bool,
-        vol.Optional("entry_id"): str,
+        vol.Required("type"): "meshcore_chat/save_spam_rule",
+        vol.Required("entry_id"): str,
+        vol.Optional("rule_id"): str,
+        vol.Optional("field", default="text"): vol.In(FIELDS),
+        vol.Exclusive("pattern", "rule"): str,
+        vol.Exclusive("exact_sender", "rule"): vol.All(str, vol.Length(min=1, max=64)),
+        vol.Optional("enabled", default=True): bool,
     }
 )
 @websocket_api.require_admin
-@callback
-def ws_set_contact_blocked(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict,
-) -> None:
-    """Set or clear the blocked flag on a contact (local UI preference)."""
-    coordinator = _get_coordinator(hass, msg.get("entry_id"))
-    if not coordinator:
-        connection.send_error(msg["id"], "not_found", "No active MeshCore coordinator")
+@websocket_api.async_response
+async def ws_save_spam_rule(hass, connection, msg):
+    """Add or replace a hide rule (administrators only).
+
+    ``exact_sender`` is the "Hide this sender" shortcut: it saves a sender
+    rule that matches exactly that name. Saving a paused rule un-pauses it.
+    """
+    spam_filter = get_spam_filter(hass)
+    radio = _spam_radio(hass, msg["entry_id"])
+    if spam_filter is None or radio is None:
+        connection.send_error(msg["id"], "not_found", _t("spam_rule_no_radio"))
         return
-
-    public_key = msg["public_key"]
-    blocked = msg["blocked"]
-
-    # Initialize blocked set if not present
-    if not hasattr(coordinator, "_blocked_contacts"):
-        coordinator._blocked_contacts = set()
-
-    prefix = public_key[:12]
-
-    if blocked:
-        coordinator._blocked_contacts.add(prefix)
+    if "exact_sender" in msg:
+        field, pattern = FIELD_SENDER, exact_sender_pattern(msg["exact_sender"])
+    elif "pattern" in msg:
+        field, pattern = msg.get("field", "text"), msg["pattern"]
     else:
-        coordinator._blocked_contacts.discard(prefix)
+        connection.send_error(msg["id"], "invalid_format", _t("spam_rule_empty"))
+        return
+    try:
+        rule = await spam_filter.async_save_rule(
+            radio,
+            rule_id=msg.get("rule_id"),
+            field=field,
+            pattern=pattern,
+            enabled=msg.get("enabled", True),
+        )
+    except SpamRuleError as err:
+        _send_spam_rule_error(connection, msg["id"], err)
+        return
+    connection.send_result(msg["id"], {"rule": rule})
 
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "meshcore_chat/delete_spam_rule",
+        vol.Required("entry_id"): str,
+        vol.Required("rule_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_delete_spam_rule(hass, connection, msg):
+    """Delete a hide rule (administrators only)."""
+    spam_filter = get_spam_filter(hass)
+    radio = _spam_radio(hass, msg["entry_id"])
+    if spam_filter is None or radio is None:
+        connection.send_error(msg["id"], "not_found", _t("spam_rule_no_radio"))
+        return
+    if not await spam_filter.async_delete_rule(radio, msg["rule_id"]):
+        connection.send_error(msg["id"], "not_found", _t("spam_rule_not_found"))
+        return
     connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "meshcore_chat/check_hidden",
+        vol.Required("entity_id"): str,
+        vol.Required("ids"): vol.All([str], vol.Length(max=_SPAM_MAX_CHECK_IDS)),
+    }
+)
+@websocket_api.async_response
+async def ws_check_hidden(hass, connection, msg):
+    """Which of the given stored messages are hidden, and how many in all.
+
+    The panel calls this after the rules change, to update the messages
+    it already shows without reloading them.
+    """
+    store = _get_store(hass, None)
+    if store is None:
+        connection.send_error(
+            msg["id"], "not_found", "No MeshCore Chat message store found"
+        )
+        return
+    hidden = await _conversation_hidden_ids(hass, store, msg["entity_id"])
+    connection.send_result(
+        msg["id"],
+        {
+            "hidden": [i for i in msg["ids"] if i in hidden],
+            "hidden_count": len(hidden),
+        },
+    )
+
+
+async def _conversation_hidden_ids(
+    hass: HomeAssistant, store: MessageStore, entity_id: str
+) -> set[str]:
+    """Ids of every hidden message in a conversation (empty without rules)."""
+    spam_filter = get_spam_filter(hass)
+    if spam_filter is None or not spam_filter.applies_to(entity_id):
+        return set()
+    messages = await store.conversation_messages(entity_id)
+    return await spam_filter.async_hidden_ids(entity_id, messages)
+
+
+async def _with_hidden_flags(
+    hass: HomeAssistant, store: MessageStore, entity_id: str, messages: list[dict]
+) -> tuple[list[dict], int]:
+    """Copies of hidden messages marked ``hidden: True``, and the hidden count.
+
+    Stored records are never changed: a hidden message is sent as a copy.
+    """
+    hidden = await _conversation_hidden_ids(hass, store, entity_id)
+    if not hidden:
+        return messages, 0
+    return (
+        [{**m, "hidden": True} if m.get("id") in hidden else m for m in messages],
+        len(hidden),
+    )
 
 
 # ================================================================
@@ -3332,9 +3581,18 @@ async def ws_get_stored_messages(
         before=msg.get("before"),
         after=msg.get("after"),
     )
+    # Hidden messages are still sent, marked ``hidden``, so paging and the
+    # read cursor work as before; the panel decides whether to show them.
+    flagged, hidden_count = await _with_hidden_flags(
+        hass, store, msg["entity_id"], messages
+    )
     connection.send_result(
         msg["id"],
-        {"messages": messages, "has_more": len(messages) == limit},
+        {
+            "messages": flagged,
+            "has_more": len(messages) == limit,
+            "hidden_count": hidden_count,
+        },
     )
 
 
@@ -3386,6 +3644,7 @@ def ws_get_stored_message_count(
         vol.Optional("from_date"): str,
         vol.Optional("to_date"): str,
         vol.Optional("limit", default=20): int,
+        vol.Optional("include_hidden", default=False): bool,
         vol.Optional("entry_id"): str,
     }
 )
@@ -3420,6 +3679,8 @@ async def ws_search_stored_messages(
     query = msg["query"].lower()
     from_date = msg.get("from_date")
     to_date = msg.get("to_date")
+    include_hidden = msg.get("include_hidden", False)
+    spam_filter = get_spam_filter(hass)
     results = []
     limit = msg.get("limit", 20)
 
@@ -3434,6 +3695,7 @@ async def ws_search_stored_messages(
         state = hass.states.get(eid)
         conv_name = state.attributes.get("friendly_name", eid) if state else eid
 
+        matches = []
         for m in reversed(messages):
             ts = m.get("timestamp", "")
 
@@ -3449,13 +3711,31 @@ async def ws_search_stored_messages(
                 # A room server post's writer (absent on other messages).
                 or query in (m.get("author") or "").lower()
             ):
-                results.append({
-                    **m,
-                    "entity_id": eid,
-                    "conversation_name": conv_name,
-                })
+                matches.append(m)
+
+        # Hidden messages are left out unless the panel's show-hidden
+        # switch is on; then they come back marked ``hidden``. Matches are
+        # checked a chunk at a time, so a broad query does not check the
+        # whole conversation when the first chunk already fills the limit.
+        filtering = spam_filter is not None and spam_filter.applies_to(eid)
+        chunk = max(limit * 2, 40)
+        for start in range(0, len(matches), chunk):
+            part = matches[start:start + chunk]
+            hidden = (
+                await spam_filter.async_hidden_ids(eid, part) if filtering else set()
+            )
+            for m in part:
+                is_hidden = m.get("id") in hidden
+                if is_hidden and not include_hidden:
+                    continue
+                item = {**m, "entity_id": eid, "conversation_name": conv_name}
+                if is_hidden:
+                    item["hidden"] = True
+                results.append(item)
                 if len(results) >= limit:
                     break
+            if len(results) >= limit:
+                break
         if len(results) >= limit:
             break
 
@@ -3523,9 +3803,13 @@ async def ws_get_messages_around(
         before_limit=msg.get("before_limit", 25),
         after_limit=msg.get("after_limit", 50),
     )
+    window, hidden_count = await _with_hidden_flags(
+        hass, store, msg["entity_id"], window
+    )
     connection.send_result(
         msg["id"],
         {
+            "hidden_count": hidden_count,
             "messages": window,
             "anchor_index": anchor_index,
             "has_more_before": has_more_before,
@@ -3570,6 +3854,8 @@ _RELAY_EVENT_FIELDS: dict[str, frozenset[str]] = {
             "ack_received",
             "repeater_count",
             "rx_log_data",
+            # A direct message's hop count, which it carries only here.
+            "hop_count",
             "repeats_observable",
             "collecting",
         }
@@ -3609,6 +3895,8 @@ _RELAY_EVENT_FIELDS: dict[str, frozenset[str]] = {
     EVENT_UNREAD_UPDATED: frozenset({"entity_id", "unread_count"}),
     f"{MESHCORE_DOMAIN}_channels_updated": frozenset({"entry_id", "channel_idx"}),
     f"{MESHCORE_DOMAIN}_channel_removed": frozenset({"entry_id", "channel_idx"}),
+    # A radio's spam-filter rules changed (also when Chat paused a slow rule).
+    EVENT_SPAM_RULES_UPDATED: frozenset({"entry_id"}),
 }
 
 _RELAY_REJECTED_DETAIL_MAX = 80
@@ -3674,12 +3962,19 @@ def ws_subscribe_events(hass, connection, msg):
             event_entity = data.get("entity_id")
             if want_entity and event_entity and event_entity != want_entity:
                 return
+            out = _relay_event_data(event_type, data, is_admin)
+            if event_type == EVENT_MESHCORE_MESSAGE:
+                # Checked once per message: every other subscription gets
+                # the shared answer from the filter's cache.
+                spam_filter = get_spam_filter(hass)
+                if spam_filter is not None and spam_filter.hidden_for_event(data):
+                    out["hidden"] = True
             connection.send_message(
                 websocket_api.event_message(
                     msg["id"],
                     {
                         "event_type": event_type,
-                        "data": _relay_event_data(event_type, data, is_admin),
+                        "data": out,
                     },
                 )
             )

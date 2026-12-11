@@ -57,21 +57,30 @@ export class SNRChart extends LitElement {
     }
 
     .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
       margin-top: 12px;
       padding-top: 12px;
       border-top: 1px solid var(--divider-color, #e0e0e0);
     }
 
+    /* Item spacing uses margins, not flex gap (ignored before Safari 14.1
+       and Chrome 84). The wrapping row sits inside the bordered legend so
+       it can pull back by the 12px its items carry on their left and top. */
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      margin: -12px 0 0 -12px;
+    }
+
+    .legend-items > * { margin: 12px 0 0 12px; }
+
     .legend-item {
       display: flex;
       align-items: center;
-      gap: 6px;
       font-size: 12px;
       color: var(--primary-text-color);
     }
+
+    .legend-item > * + * { margin-left: 6px; }
 
     .legend-dot {
       width: 8px;
@@ -96,15 +105,17 @@ export class SNRChart extends LitElement {
       <div class="chart-container">
         ${chartSvg}
         <div class="legend">
-          ${this.neighbors.map((neighbor, idx) => {
-            const color = this.COLORS[idx % this.COLORS.length];
-            return html`
-              <div class="legend-item">
-                <div class="legend-dot" style="background-color: ${color}"></div>
-                <span>${neighbor}</span>
-              </div>
-            `;
-          })}
+          <div class="legend-items">
+            ${this.neighbors.map((neighbor, idx) => {
+              const color = this.COLORS[idx % this.COLORS.length];
+              return html`
+                <div class="legend-item">
+                  <div class="legend-dot" style="background-color: ${color}"></div>
+                  <span>${neighbor}</span>
+                </div>
+              `;
+            })}
+          </div>
         </div>
       </div>
     `;

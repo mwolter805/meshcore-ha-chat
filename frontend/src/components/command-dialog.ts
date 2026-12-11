@@ -91,7 +91,6 @@ export class CommandDialog extends LitElement {
       .danger-warning {
         display: flex;
         align-items: center;
-        gap: 8px;
         padding: 8px 12px;
         margin: 8px 0;
         background: rgba(219, 68, 55, 0.1);
@@ -101,15 +100,20 @@ export class CommandDialog extends LitElement {
         color: var(--error-color, #db4437);
       }
 
+      /* Item spacing uses margins, not flex gap (ignored before Safari 14.1
+         and Chrome 84). */
+      .danger-warning > * + * { margin-left: 8px; }
+
       .danger-warning-icon {
         font-size: 16px;
         flex-shrink: 0;
       }
 
+      .device-response-feed > * + * { margin-top: 4px; }
+
       .device-response-feed {
         display: flex;
         flex-direction: column;
-        gap: 4px;
         max-height: 180px;
         overflow-y: auto;
         font-family: var(--code-font-family, monospace);
@@ -494,7 +498,7 @@ export class CommandDialog extends LitElement {
         const entries = Object.entries(parsed);
         if (entries.length > 0) {
           return html`
-            <div style="display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px;">
+            <div style="display: grid; grid-template-columns: auto 1fr; grid-gap: 4px 12px; font-size: 13px;">
               ${entries.map(([key, value]) => {
                 const label = CommandDialog._FRIENDLY_LABELS[key] || key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
                 const formatter = CommandDialog._VALUE_FORMATTERS[key];
@@ -539,10 +543,12 @@ export class CommandDialog extends LitElement {
     this._selectedCommand = commands.find((c) => c.name === name) || null;
     // Seed declared defaults so a param the user never interacts with (e.g. an
     // unchecked boolean whose intended state is its default) still submits its
-    // value, rather than being omitted from the args dict.
+    // value, rather than being omitted from the args dict. A checklist with no
+    // default shows "Value: 0", so it also submits 0 when nothing is ticked.
     const seeded: Record<string, unknown> = {};
     for (const p of this._selectedCommand?.params ?? []) {
       if (p.default !== undefined) seeded[p.name] = p.default;
+      else if (p.type === 'bitmask') seeded[p.name] = 0;
     }
     this._paramValues = seeded;
     this._response = null;
@@ -570,13 +576,16 @@ export class CommandDialog extends LitElement {
           this._error = 'No target device specified';
           return;
         }
+        // Join values in the command's own parameter order, not the order the
+        // user filled them in: the firmware reads them by position. A value
+        // never touched is left out; one typed and then cleared is sent empty.
         const args = this._paramValues;
         let commandStr = this._selectedCommand.name;
-        if (Object.keys(args).length > 0) {
-          const argStr = Object.entries(args)
-            .map(([, v]) => String(v))
-            .join(' ');
-          commandStr = `${commandStr} ${argStr}`;
+        const values = (this._selectedCommand.params ?? [])
+          .filter((p) => p.name in args)
+          .map((p) => String(args[p.name]));
+        if (values.length > 0) {
+          commandStr = `${commandStr} ${values.join(' ')}`;
         }
         result = await executeRemote(this.hass, this.targetPrefix, commandStr, this.entryId);
       }

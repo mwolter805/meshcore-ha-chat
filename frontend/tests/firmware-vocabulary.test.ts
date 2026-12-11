@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ENUMS,
   AUTOADD_BITS,
+  CONTACT_FLAG_BITS,
   decodeEnum,
   decodeBitmask,
   num,
@@ -40,6 +41,17 @@ describe('decodeBitmask', () => {
     });
   });
 
+  it('gives each contact flag its own firmware bit, remote CLI at 0x10', () => {
+    expect(CONTACT_FLAG_BITS.map((b) => b.value)).toEqual([0x01, 0x02, 0x04, 0x08, 0x10]);
+    expect(decodeBitmask(0x11, CONTACT_FLAG_BITS)).toEqual({
+      Favourite: true,
+      'Allow base telemetry': false,
+      'Allow location telemetry': false,
+      'Allow environment telemetry': false,
+      'Allow remote CLI (v1.18.0+)': true,
+    });
+  });
+
   it('decodes zero to all flags unset', () => {
     const decoded = decodeBitmask(0, AUTOADD_BITS);
     expect(Object.values(decoded).every((v) => v === false)).toBe(true);
@@ -49,8 +61,9 @@ describe('decodeBitmask', () => {
 describe('decodeEnum', () => {
   it('maps an in-range index to its label', () => {
     expect(decodeEnum(0, ENUMS.LOC_POLICY)).toBe('None');
-    expect(decodeEnum(1, ENUMS.LOC_POLICY)).toBe('Share (Live GPS)');
-    expect(decodeEnum(2, ENUMS.LOC_POLICY)).toBe('Saved Prefs');
+    expect(decodeEnum(1, ENUMS.LOC_POLICY)).toBe('Share position');
+    // A companion has no "prefs" mode: a stored 2 shares the position like 1.
+    expect(decodeEnum(2, ENUMS.LOC_POLICY)).toBe('Share position (2)');
     expect(decodeEnum(0, ENUMS.TELEMETRY_MODE)).toBe('Deny');
     expect(decodeEnum(2, ENUMS.TELEMETRY_MODE)).toBe('Allow All');
   });

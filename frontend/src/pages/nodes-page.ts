@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Contact, Channel, HomeAssistant, PanelConfig } from '../types';
 import {
-  getContactsPaginated, getNodeCounts, clearDiscoveredContacts,
+  getContactsPaginated, getNodeCounts, clearDiscoveredContacts, removeDiscoveredContact,
 } from '../api';
 import type {
   PrimaryCategory, TypeCounts, NodeCounts,
@@ -10,6 +10,7 @@ import type {
 import '../components/contact-card';
 import '../components/node-card';
 import '../components/node-detail-dialog';
+import { watchMediaQuery } from '../utils/media-query';
 
 const PAGE_SIZE = 50;
 
@@ -32,6 +33,15 @@ const TYPE_LABELS: Record<NodeType, string> = {
   sensors: 'Sensors',
 };
 
+// Plain reasons for a failed "Remove from discovered list", by error code.
+const REMOVE_ERRORS: Record<string, string> = {
+  not_found: 'This node is no longer in the discovered list.',
+  is_added: 'This node is an added contact. Remove it as a contact instead.',
+  unauthorized: 'Only administrators can remove nodes.',
+  service_unavailable: 'The MeshCore integration cannot remove discovered nodes. Update it and try again.',
+  command_failed: 'The MeshCore integration did not remove the node. Try again.',
+};
+
 @customElement('meshcore-nodes-page')
 export class NodesPage extends LitElement {
   @property({ type: Array }) contacts: Contact[] = [];
@@ -40,7 +50,7 @@ export class NodesPage extends LitElement {
   @property({ type: Boolean }) narrow = false;
   @property({ type: Object }) hass?: HomeAssistant;
   @property({ type: Object }) config?: PanelConfig;
-  private _mediaQuery?: MediaQueryList;
+  private _stopMediaWatch?: () => void;
   @state() private _viewportNarrow = false;
 
   // ─── Two-level filter state ─────────────────────────────────────────
@@ -62,6 +72,15 @@ export class NodesPage extends LitElement {
   // the modal. Set when the action is dispatched, cleared by the parent
   // panel's try/finally after the WS call resolves.
   @state() private _pendingAction: 'add-contact' | 'remove-contact' | null = null;
+  // The radio whose list the open node came from. A radio switch while the
+  // window is open must not send its removal to the other radio.
+  private _selectedNodeEntryId?: string;
+  // In-flight "Remove from discovered list" requests, one entry per radio
+  // and node ("<entry_id>|<public_key>"). The window shows "Removing…" and
+  // the result only for the node and radio a request was made for, so
+  // closing it and opening another node does not carry them over.
+  @state() private _removing: ReadonlySet<string> = new Set();
+  @state() private _removeError = '';
 
   // ─── Sort state ─────────────────────────────────────────────────────
   @state() private _sortBy: 'last_heard' | 'name' | 'prefix' = 'last_heard';
@@ -83,10 +102,13 @@ export class NodesPage extends LitElement {
       height: 100%;
     }
 
+    /* Flex item spacing on this page uses margins, not flex gap (ignored
+       before Safari 14.1 and Chrome 84). */
+    .nodes-header > * + * { margin-top: 8px; }
+
     .nodes-header {
       display: flex;
       flex-direction: column;
-      gap: 8px;
       padding: 12px;
       background: var(--card-background-color, #fff);
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
@@ -97,13 +119,16 @@ export class NodesPage extends LitElement {
 
     .l1-filters {
       display: flex;
-      gap: 6px;
     }
+
+    .l1-filters > * + * { margin-left: 6px; }
+
+    /* The label text is followed by its count. */
+    .l1-btn > .l1-count { margin-left: 4px; }
 
     .l1-btn {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
       padding: 8px 14px;
       border: 1px solid var(--divider-color, #e0e0e0);
       border-radius: 20px;
@@ -160,14 +185,16 @@ export class NodesPage extends LitElement {
 
     .l2-bar {
       display: flex;
-      gap: 6px;
       align-items: center;
     }
+
+    .l2-bar > * + * { margin-left: 6px; }
+
+    .l2-btn > .l2-count { margin-left: 4px; }
 
     .l2-btn {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
       padding: 5px 10px;
       border: 1px solid var(--divider-color, #e0e0e0);
       border-radius: 14px;
@@ -231,10 +258,11 @@ export class NodesPage extends LitElement {
 
     /* ─── Search bar ────────────────────────────────────────────────── */
 
+    .search-bar > * + * { margin-left: 8px; }
+
     .search-bar {
       display: flex;
       align-items: center;
-      gap: 8px;
       background: var(--primary-background-color, #fafafa);
       border: 1px solid var(--divider-color, #e0e0e0);
       border-radius: 8px;
@@ -265,12 +293,18 @@ export class NodesPage extends LitElement {
       padding: 0 2px;
     }
 
+    /* A wrapping row: each item carries 8px on its left and top, and the
+       row pulls back by the same amount (its top pull-back cancels the 8px
+       it gets as a later child of the header column). */
     .header-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
       flex-wrap: wrap;
     }
+
+    .nodes-header > .header-actions { margin: 0 0 0 -8px; }
+
+    .header-actions > * { margin: 8px 0 0 8px; }
 
     .sync-btn {
       padding: 6px 12px;
@@ -320,7 +354,7 @@ export class NodesPage extends LitElement {
     .nodes-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 8px;
+      grid-gap: 8px;
     }
 
     .empty-state {
@@ -348,11 +382,12 @@ export class NodesPage extends LitElement {
     }
 
     .confirm-bar {
-      display: flex; align-items: center; gap: 8px;
+      display: flex; align-items: center;
       padding: 8px 12px; background: rgba(219, 68, 55, 0.08);
       border: 1px solid rgba(219, 68, 55, 0.2); border-radius: 6px;
       margin-bottom: 12px; font-size: 12px;
     }
+    .confirm-bar > * + * { margin-left: 8px; }
     .confirm-bar button {
       padding: 4px 10px; border: none; border-radius: 4px;
       font-size: 11px; font-weight: 600; cursor: pointer;
@@ -381,7 +416,10 @@ export class NodesPage extends LitElement {
 
     /* ─── Narrow overrides ──────────────────────────────────────────── */
 
-    :host([narrow]) .l1-filters { gap: 4px; flex-wrap: wrap; }
+    /* A wrapping row on a phone: 4px around each button, pulled back by
+       the same amount. */
+    :host([narrow]) .l1-filters { flex-wrap: wrap; margin: -4px 0 0 -4px; }
+    :host([narrow]) .l1-filters > * { margin: 4px 0 0 4px; }
     :host([narrow]) .l1-btn { font-size: 11px; padding: 5px 10px; }
     :host([narrow]) .l2-btn { font-size: 11px; padding: 5px 10px; }
     :host([narrow]) .nodes-grid { grid-template-columns: 1fr; }
@@ -391,25 +429,27 @@ export class NodesPage extends LitElement {
     super.connectedCallback();
     // Use matchMedia for reliable viewport-based narrow detection
     // 870px matches HA's own narrow threshold (companion app WebViews report wider CSS viewports)
-    this._mediaQuery = window.matchMedia('(max-width: 870px)');
-    this._viewportNarrow = this._mediaQuery.matches;
-    this._mediaQuery.addEventListener('change', this._onMediaChange);
+    // (watchMediaQuery also covers Safari before 14, which lacks
+    // MediaQueryList.addEventListener.)
+    this._stopMediaWatch?.();
+    const watch = watchMediaQuery('(max-width: 870px)', (matches) => {
+      this._viewportNarrow = matches;
+    });
+    this._viewportNarrow = watch.matches;
+    this._stopMediaWatch = watch.stop;
     this._loadCounts();
     this._loadPage(true);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._mediaQuery?.removeEventListener('change', this._onMediaChange);
+    this._stopMediaWatch?.();
+    this._stopMediaWatch = undefined;
     if (this._searchTimer) {
       clearTimeout(this._searchTimer);
       this._searchTimer = undefined;
     }
   }
-
-  private _onMediaChange = (e: MediaQueryListEvent) => {
-    this._viewportNarrow = e.matches;
-  };
 
   private get _isNarrow(): boolean {
     return this.narrow || this._viewportNarrow;
@@ -476,11 +516,13 @@ export class NodesPage extends LitElement {
               <option value="name">Name</option>
               <option value="prefix">Pub Prefix</option>
             </select>
-            <button class="clear-btn"
-              @click=${() => this._clearStaleContacts()}
-              title="Remove discovered contacts older than the configured threshold">
-              Clear Stale
-            </button>
+            ${this.hass?.user?.is_admin === true ? html`
+              <button class="clear-btn"
+                @click=${() => this._clearStaleContacts()}
+                title="Remove discovered contacts older than the configured threshold">
+                Clear Stale
+              </button>
+            ` : nothing}
             <button class="sync-btn"
               @click=${() => this._syncAll()}>
               ⟳ Sync
@@ -498,13 +540,15 @@ export class NodesPage extends LitElement {
       <meshcore-node-detail-dialog
         .hass=${this.hass}
         .node=${this._selectedNode}
-        .pendingAction=${this._pendingAction}
+        .pendingAction=${this._removingSelected() ? 'remove-discovered' : this._pendingAction}
+        .removeError=${this._removeError}
         ?open=${this._nodeDetailDialogOpen}
         @node-detail-closed=${() => { this._nodeDetailDialogOpen = false; }}
         @node-message=${() => this._dispatchNodeAction('message')}
         @node-trace=${() => this._dispatchNodeAction('trace')}
         @node-add-contact=${() => this._dispatchNodeAction('add-contact')}
-        @node-remove-contact=${() => this._dispatchNodeAction('remove-contact')}>
+        @node-remove-contact=${() => this._dispatchNodeAction('remove-contact')}
+        @node-remove-discovered=${() => this._removeDiscovered()}>
       </meshcore-node-detail-dialog>
 
     `;
@@ -717,7 +761,59 @@ export class NodesPage extends LitElement {
 
   private _openNodeDetail(node: Contact) {
     this._selectedNode = node;
+    this._selectedNodeEntryId = this.config?.entry_id;
+    this._removeError = '';
     this._nodeDetailDialogOpen = true;
+  }
+
+  /**
+   * Remove the open node from the discovered list of the radio it was
+   * listed under. The window stays open showing "Removing…"; it closes
+   * when the node is gone, or shows the reason when it is not.
+   */
+  private async _removeDiscovered() {
+    const node = this._selectedNode;
+    const entryId = this._selectedNodeEntryId;
+    const publicKey = node?.public_key;
+    if (!this.hass || !publicKey || !entryId) return;
+    const request = `${entryId}|${publicKey}`;
+    if (this._removing.has(request)) return;
+    this._removing = new Set([...this._removing, request]);
+    this._removeError = '';
+    try {
+      await removeDiscoveredContact(this.hass, publicKey, entryId);
+      if (this._isOpenFor(entryId, publicKey)) this._nodeDetailDialogOpen = false;
+      await Promise.all([this._loadPage(true), this._loadCounts()]);
+      this.dispatchEvent(new CustomEvent('contacts-changed', { bubbles: true, composed: true }));
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      // Only the window of the node this request was for shows the reason.
+      if (this._isOpenFor(entryId, publicKey)) {
+        this._removeError = REMOVE_ERRORS[code ?? ''] ?? 'Could not remove the node. Try again.';
+      }
+      if (code === 'not_found') {
+        this._loadPage(true);
+        this._loadCounts();
+      }
+    } finally {
+      this._removing = new Set([...this._removing].filter((r) => r !== request));
+    }
+  }
+
+  /** Whether the open window shows this radio's node. */
+  private _isOpenFor(entryId: string, publicKey: string): boolean {
+    return (
+      this._nodeDetailDialogOpen &&
+      this._selectedNodeEntryId === entryId &&
+      this._selectedNode?.public_key === publicKey
+    );
+  }
+
+  /** Whether a removal is in flight for the node and radio now selected. */
+  private _removingSelected(): boolean {
+    const publicKey = this._selectedNode?.public_key;
+    const entryId = this._selectedNodeEntryId;
+    return !!publicKey && !!entryId && this._removing.has(`${entryId}|${publicKey}`);
   }
 
   private _dispatchNodeAction(action: string) {

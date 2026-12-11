@@ -13,9 +13,9 @@ If you're brand new to MeshCore itself, [meshcore.io](https://meshcore.io) is th
 The panel lives in the HA sidebar under **MeshCore Chat**. It opens to the **Chat** tab; three more tabs sit along the top header: **Devices**, **Nodes**, **Settings**.
 
 - **Chat** — channels, DMs, message history, cross-conversation search, and per-message route popups (click any message bubble for Copy / Reply, plus the route metadata: hop sequence, SNR, RSSI, and exact receive timestamp).
-- **Devices** — per-device sensor cards for every managed repeater and client, plus action buttons (Flood Advert, Sync Clock, Req Telemetry, Req Status, Issue Command, Reboot).
+- **Devices** — one short row for every managed repeater and client. Open a row to see its sensor card and the **Flood Advert** and **Sync Clock** buttons. The gear menu holds **Issue Command**, **Reboot Device** and, on repeaters, **Start OTA Update**.
 - **Nodes** — full network discovery view. Every node the companion has heard, filterable by Added vs Discovered and by node type.
-- **Settings** — your companion's profile, radio configuration, location source, identity, and a local Issue Command launcher. The companion card shows the same rich sensor tiles managed devices get (battery, signal, radio activity, message counts) plus a diagnostics table — but only once you enable **Self Diagnostics** in the upstream meshcore integration's options (it's off by default; the tiles self-hide until then). Those entities are created by the upstream integration; the chat panel only renders them. The **Chat** card at the bottom sets the chat order: **Latest activity** (the default) lists channels, then direct messages, each with the newest messages first, and **Fixed order** keeps the order the radio gives; each browser and the phone app keep their own choice.
+- **Settings** — your companion's profile, radio configuration, location source, identity, and a local Issue Command launcher. The companion card shows the same rich sensor tiles managed devices get (battery, signal, radio activity, message counts) plus a diagnostics table — but only once you enable **Self Diagnostics** in the upstream meshcore integration's options (it's off by default; the tiles self-hide until then). Those entities are created by the upstream integration; the chat panel only renders them. The **Chat** card at the bottom sets the chat order: **Latest activity** (the default) lists channels, then direct messages, each with the newest messages first, and **Fixed order** keeps the order the radio gives. The same card has **Message time**: **Time since** (the default, such as "2h") or **Clock time** (the hour and minute today, and the date too for older messages). It also has **Show hop count**, off by default, which adds the fewest hops a received message took, such as "2 hops", to the line under it. A direct message shows its count only when it is above 0. Each browser and the phone app keep their own choices.
 
 The header carries a device switcher (when more than one upstream `meshcore` config entry is present) plus a connection status indicator. If the badge says **Offline**, the companion radio isn't talking to HA — fix that in the upstream integration before the chat panel can do anything useful.
 
@@ -35,8 +35,10 @@ The actions below are restricted to users with **administrator** rights on your 
 | Settings → device profile | Rename the companion · change location source |
 | Settings → Key Management | Regenerate identity · Import identity |
 | Companion → Issue Command | Send any command to the local companion |
-| Devices tab → Issue Command | Send any command to a managed remote device |
-| Manage → Contacts | Add / Remove / Block · Clear Discovered |
+| Devices tab → gear menu → Issue Command | Send any command to a managed remote device |
+| Manage → Contacts | Add / Remove · Clear Discovered |
+| Nodes tab and its node details window | Add Contact · Remove Contact · Remove from discovered list · Clear Stale (these buttons are hidden from other users) |
+| Settings → Spam filter, and a message's **Hide this sender** | Add, switch off, switch on or delete spam rules |
 | Manage → Channels | Add / Edit / Remove (incl. channel-key changes) |
 | Devices → neighbor table | Remove neighbor |
 | Node detail → Trace | Run a path trace (sends packets, costs mesh airtime) |
@@ -66,6 +68,16 @@ To go the other way, click **Remove** on an Added contact's row in the same dial
 
 The same flow is available from the **Nodes** tab: click any Discovered node tile, then **Add Contact** in the detail dialog.
 
+### Removing one discovered node
+
+Your radio hears nodes from far away, and they fill the Discovered list. You can take one of them off the list:
+
+1. Open the **Nodes** tab and click the node.
+2. At the bottom of the window, click **Remove from discovered list**.
+3. Click **Yes, remove**.
+
+The node leaves the list of the radio you have selected at the top. It comes back if your radio hears it again. Your radio's own contact list is not changed. Only administrators see this button, and it is not shown for Added contacts. To clear many old nodes at once, use **Clear Stale** on the Nodes tab.
+
 ### Adding / removing channels
 
 MeshCore channels are slot-based — each slot has an index, a name, and a shared key derived from the name (or supplied manually).
@@ -88,6 +100,19 @@ The change takes effect on the radio immediately. Other panels and other connect
 
 Click the magnifying-glass icon in the Chat tab header (near the **Manage** gear) to open the cross-conversation message search. Type a query and the dialog returns matching messages from any stored conversation, with optional from / to date filters. Click any result to jump directly to that conversation at the matching message. Results are ranked by recency.
 
+### Hiding spam
+
+Spam rules hide unwanted messages in the panel. They do not delete anything, and they do not block anything on the radio. Each radio has its own rules, and everyone who uses the panel sees the same rules. Only an administrator can change them.
+
+- **Hide one sender.** Tap a message, then tap **Hide this sender**. Every message from that exact name is hidden, old and new.
+- **Hide by a pattern.** Open **Settings → Spam filter**. Pick **Message text** or **Sender name**, type a pattern, and tap **Add rule**. A pattern is a regular expression, a small search language. For example, `crypto|airdrop` hides any message that contains "crypto" or "airdrop". Capital letters do not matter.
+- **See hidden messages.** In a chat, tap the eye button beside the search button. A dot on it means this chat has hidden messages. They show up dimmed. The button turns off again when you open another chat or reload the page.
+- **Bring messages back.** On the Spam filter card, tap **Switch off** or **Delete** on a rule. Its messages come back right away.
+
+Your own messages are never hidden. Hidden messages do not count as unread, do not move a chat to the top of the list, and are left out of search unless the eye button is on.
+
+Some patterns are refused to keep Home Assistant fast: patterns over 200 characters, patterns with large repeat counts such as `{1000}` or many `+`, and the `x` flag. A radio can have up to 50 rules. If a rule keeps taking too long to check, Chat pauses it and marks it **Paused** on the card. Tap **Switch on** to try it again.
+
 ### Sending commands to your companion
 
 The **Settings** tab has an Issue Command launcher near the bottom. Use it for anything that doesn't have a dedicated UI surface — querying internal state, prodding the radio, exporting logs, etc.
@@ -101,19 +126,29 @@ The **Settings** tab has an Issue Command launcher near the bottom. Use it for a
 
 The command set comes straight from the meshcore SDK — anything `mesh_core.commands.<method>` exposes is reachable here.
 
+### Opening a device card
+
+The **Devices** tab shows one short row for each repeater and client: its name, its type and whether it is online. Click a row (or tab to it and press Enter) to open its card with the sensors, graphs, neighbors and buttons. Click the row again to close it. You can open as many cards as you like. On a phone the row shows only the icon for the type (a radio-wave icon for a repeater, a phone icon for a client), and the uptime is inside the opened card.
+
+Your browser remembers which cards you opened, so they stay open after a reload. Each browser and the phone app remembers its own. If your radio manages only one device, its card starts open.
+
+A small orange **Update** label on a closed row means new firmware is ready for that repeater. Open the card to read the full notice.
+
+On a wide screen the gear icon sits on the row. On a phone it is inside the opened card.
+
 ### Sending commands to a managed repeater/client
 
 Repeaters and remote clients have their own CLI surface, accessed by sending login + command over the air. The Devices tab wires this into a per-card menu.
 
 1. **Devices** tab.
-2. Click the gear icon on the repeater's card.
+2. Click the gear icon on the repeater's row (on a phone, open the card first; the gear is inside it).
 3. **Issue Command**.
 4. Same picker UI as the local launcher, but the catalogue is the **remote** command set (different shape from local because it goes through the firmware's CLI parser, not the SDK).
 5. **Run**.
 
 The companion will log in to the repeater first (using the password from the upstream `meshcore` integration's repeater config) and then fire the command. The response shows up in the dialog. If the repeater is offline, the command times out — there's no acknowledgement that the device received it, only that the radio sent it.
 
-A small subset of common ops also have first-class buttons on the card itself — **Flood Advert**, **Sync Clock**, **Req Telemetry**, **Req Status**, **Reboot**. Use those instead of digging through the command catalogue when they fit.
+Two common jobs also have their own buttons on the card itself: **Flood Advert** and **Sync Clock**. **Reboot** and **Start OTA Update** are in the gear menu. Use those instead of digging through the command catalogue when they fit.
 
 ### Changing radio settings on the companion
 
@@ -258,20 +293,22 @@ The fix is on the client device itself, in its MeshCore app:
 1. Enable **telemetry**, so the device has something to report.
 2. Allow your companion node to **request telemetry** — the device's permission/ACL for who may poll it.
 
-Once both are set, the next poll succeeds: the Online sensor flips to **on**, battery and telemetry sensors appear on the card, and the **Req Telemetry** button on the Devices tab returns data instead of timing out. To retry immediately instead of waiting for the next poll cycle, reload the upstream integration at **Settings → Devices & Services → MeshCore → ⋮ → Reload**.
+Once both are set, the next poll succeeds: the Online sensor flips to **on**, and battery and telemetry sensors appear on the card. To retry immediately instead of waiting for the next poll cycle, reload the upstream integration at **Settings → Devices & Services → MeshCore → ⋮ → Reload**.
 
 This is a property of the remote device, not a stale entity or stale config in Home Assistant — removing and re-adding the client doesn't change it.
 
 ### Showing a sensor you previously hid
 
-Long-pressing a sensor row on a device card and choosing **Hide** stops that sensor from rendering on the card. To bring it back:
+Right-click a sensor on a device card (on a phone, press and hold it) and choose **Hide Sensor**. The card stops showing that sensor. To bring it back:
 
 1. **Devices** tab (or **Settings** tab for the companion).
-2. Click the gear icon on the device card.
+2. Click the gear icon of that device.
 3. **View Hidden Sensors**.
-4. The modal lists every sensor you've hidden on that device with a per-row Restore button.
+4. The window lists everything you've hidden on that device. Click **Unhide** next to one, or **Unhide All** to bring them all back.
 
-Hidden-sensor preferences are per-device and stored in panel-local state — they don't follow the entity into the upstream `meshcore` integration's hidden list.
+A repeater's **Message activity** graph can be hidden the same way: right-click it (or press and hold it on a phone) and choose **Hide Graph**, or pick **Hide Message Activity Graph** in the gear menu. It shows up in the same hidden list as **Message activity graph**, and **Unhide** or **Unhide All** brings it back. Hiding the graph only changes what you see. Home Assistant keeps recording the numbers behind it.
+
+Hidden sensors and the hidden graph are remembered per device, in this browser only. They don't change anything in the upstream `meshcore` integration.
 
 ---
 

@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { HomeAssistant } from '../types';
 import { type SearchResult } from '../api';
@@ -17,6 +17,15 @@ export class MessageSearch extends LitElement {
   @property({ type: String }) entryId?: string;
   @property({ type: String }) entityId?: string;
   @property({ type: String }) meshNodeName?: string;
+  /** Also find messages that spam rules hide (the chat's eye button is on). */
+  @property({ type: Boolean }) includeHidden = false;
+
+  updated(changed: PropertyValues) {
+    // The eye button changed: run the same search again.
+    if (changed.has('includeHidden') && changed.get('includeHidden') !== undefined && this._hasSearched) {
+      void this._doSearch();
+    }
+  }
 
   constructor() {
     super();
@@ -55,17 +64,21 @@ export class MessageSearch extends LitElement {
     .search-header {
       display: flex;
       flex-direction: column;
-      gap: 8px;
       padding: 12px;
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
       flex-shrink: 0;
     }
 
+    /* Item spacing in this file uses margins, not flex gap (ignored before
+       Safari 14.1 and Chrome 84). */
+    .search-header > * + * { margin-top: 8px; }
+
     .search-row {
       display: flex;
-      gap: 8px;
       align-items: center;
     }
+
+    .search-row > * + * { margin-left: 8px; }
 
     .search-input {
       flex: 1;
@@ -107,8 +120,9 @@ export class MessageSearch extends LitElement {
 
     .filters {
       display: flex;
-      gap: 8px;
     }
+
+    .filters > * + * { margin-left: 8px; }
 
     .filter-input {
       flex: 1;
@@ -153,24 +167,30 @@ export class MessageSearch extends LitElement {
     .result-item {
       display: flex;
       flex-direction: column;
-      gap: 4px;
       padding: 10px 12px;
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
       cursor: pointer;
       transition: background 0.15s;
     }
 
+    .result-item > * + * { margin-top: 4px; }
+
     .result-item:hover {
       background: rgba(0, 0, 0, 0.02);
+    }
+
+    .result-item.hidden-result {
+      opacity: 0.5;
     }
 
     .result-meta {
       display: flex;
       align-items: center;
-      gap: 8px;
       font-size: 11px;
       color: var(--secondary-text-color);
     }
+
+    .result-meta > * + * { margin-left: 8px; }
 
     .result-sender {
       font-weight: 600;
@@ -227,7 +247,6 @@ export class MessageSearch extends LitElement {
       padding: 24px;
       color: var(--secondary-text-color);
       font-size: 13px;
-      gap: 8px;
     }
   `;
 
@@ -303,7 +322,7 @@ export class MessageSearch extends LitElement {
     const highlightedText = this._highlightQuery(result.text);
 
     return html`
-      <div class="result-item" @click=${() => this._onResultClick(result)}>
+      <div class="result-item ${result.hidden ? 'hidden-result' : ''}" @click=${() => this._onResultClick(result)}>
         <div class="result-meta">
           <span class="result-sender">${resolveMessageAuthor(result)}</span>
           <span class="result-conversation">${result.conversation_name}</span>
@@ -368,6 +387,9 @@ export class MessageSearch extends LitElement {
         entity_id: this.entityId,
         limit: 100,
       };
+      // Sent only when on: a backend without the spam filter refuses
+      // unknown fields.
+      if (this.includeHidden) msg.include_hidden = true;
       // Date filters: send naive local-time ISO strings (no `Z` suffix) to
       // match the server's stored format (datetime.now().isoformat()).
       // Using .toISOString() here would convert to UTC and break the
@@ -399,6 +421,7 @@ export class MessageSearch extends LitElement {
           messageId: result.id,
           conversationName: result.conversation_name,
           timestamp: result.timestamp,
+          hidden: result.hidden === true,
         },
         bubbles: true,
         composed: true,

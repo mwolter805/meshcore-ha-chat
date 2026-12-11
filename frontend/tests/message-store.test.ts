@@ -51,7 +51,6 @@ function makeConfig(overrides: Partial<PanelConfig> = {}): PanelConfig {
     show_date_separators: true,
     group_messages: true,
     group_timeout: 300,
-    timestamp_format: 'relative',
     update_mode: 'auto',
     refresh_interval: 30,
     enable_cache: true,

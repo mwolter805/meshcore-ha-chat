@@ -13,6 +13,7 @@ on the upstream module.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 
 from homeassistant.core import HomeAssistant
@@ -167,6 +168,23 @@ def wildcard_global_allowlisted(hass: HomeAssistant, entry_id: str | None = None
 def message_sender(data: dict) -> str:
     """Use the sender identity when the advertised name is unavailable."""
     return str(data.get("sender_name") or data.get("sender") or data.get("pubkey_prefix") or data.get("contact_public_key") or "Unknown")
+
+
+def message_id_for_event(data: dict) -> str:
+    """Return the id a ``meshcore_message`` event's message is stored under.
+
+    An explicit ``id``, ``message_id`` or ``send_id`` wins. Otherwise the id
+    is the first 12 hex characters of SHA-256 over
+    ``f"{timestamp}|{sender}|{text}"``, the same scheme the panel's
+    ``generateId()`` in ``message-parser.ts`` uses, so a live bubble and
+    its stored copy share one id.
+    """
+    explicit = data.get("id") or data.get("message_id") or data.get("send_id")
+    if explicit:
+        return str(explicit)
+    text = data.get("message") or data.get("text") or ""
+    raw = f"{data.get('timestamp', '')}|{message_sender(data)}|{text}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
 def derive_flood_scope(

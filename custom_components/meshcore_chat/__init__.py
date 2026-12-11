@@ -22,7 +22,6 @@ present whenever ``async_setup_entry`` runs here.
 """
 from __future__ import annotations
 
-import hashlib
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -43,11 +42,13 @@ from .const import (
 from .channel_scopes import ChannelScopeStore
 from .message_store import MessageStore
 from .panel import async_register_panel, async_remove_panel
+from .spam_filter import SpamFilter, get_spam_filter
 from .unread_tracking import EVENT_UNREAD_UPDATED, UnreadTracker
 from .utils import (
     enrich_rx_log_entries,
     hoist_flood_scope,
     wildcard_global_allowlisted,
+    message_id_for_event,
     message_sender,
 )
 
@@ -211,6 +212,14 @@ async def async_setup_entry(
         await scopes.async_load()
         bucket["channel_scopes"] = scopes
 
+    # Spam-filter rules: one process-wide store, keyed inside by the
+    # upstream meshcore entry id (each radio has its own rules). Loaded
+    # here so the first panel request already sees the saved rules.
+    if "spam_filter" not in bucket:
+        spam_filter = SpamFilter(hass)
+        await spam_filter.async_load()
+        bucket["spam_filter"] = spam_filter
+
     # Register WS commands once (idempotent registration would be ideal but
     # HA's websocket_api raises on duplicate types — guard with a flag on the
     # domain bucket so multiple config entries don't collide).
@@ -354,23 +363,18 @@ def _make_message_handler(hass: HomeAssistant, entry_id: str):
             # quietly rather than scanning.
             return
 
-        msg_id = _store_message_id(data)
-        if not msg_id:
-            # Fall back to a synthetic id from the event tuple, hashed the
-            # same way the frontend's generateId() in message-parser.ts
-            # does — sha256(f"{timestamp}|{sender}|{message}")[:12]. This
-            # matters for live-bubble dedup: the panel renders an "rt_"
-            # bubble immediately on the meshcore_message event using its
-            # own hash, and reconciles against stored ids on the next
-            # fetch. If the stored id is anything other than that exact
-            # 12-hex digest, the rt_ bubble cannot be matched and stays
-            # alongside the fetched copy → duplicate bubbles until the
-            # message-store is rebuilt (e.g. on conversation switch).
-            ts = data.get("timestamp", "")
-            sender = message_sender(data)
-            text = data.get("message") or data.get("text") or ""
-            raw = f"{ts}|{sender}|{text}"
-            msg_id = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+        # Without an explicit id, fall back to a synthetic id from the event
+        # tuple, hashed the same way the frontend's generateId() in
+        # message-parser.ts does — sha256(f"{timestamp}|{sender}|{message}")[:12].
+        # This matters for live-bubble dedup: the panel renders an "rt_"
+        # bubble immediately on the meshcore_message event using its own
+        # hash, and reconciles against stored ids on the next fetch. If the
+        # stored id is anything other than that exact 12-hex digest, the rt_
+        # bubble cannot be matched and stays alongside the fetched copy →
+        # duplicate bubbles until the message-store is rebuilt (e.g. on
+        # conversation switch). The spam filter's live check keys its cache
+        # on the same id (``message_id_for_event``).
+        msg_id = message_id_for_event(data)
 
         # Build the stored record from whatever fields the event carries.
         # Missing fields like hop_count and snr are simply not present in
@@ -463,7 +467,14 @@ def _make_message_handler(hass: HomeAssistant, entry_id: str):
             tracker = hass.data.get(DOMAIN, {}).get("unread_tracker")
             if tracker is not None:
                 cursor = tracker.get_last_read(entity_id)
-                new_count = await store.count_unread_after(entity_id, cursor)
+                # Hidden messages do not count as unread.
+                spam_filter = get_spam_filter(hass)
+                if spam_filter is not None and spam_filter.applies_to(entity_id):
+                    new_count = await spam_filter.async_count_unread(
+                        store, entity_id, cursor
+                    )
+                else:
+                    new_count = await store.count_unread_after(entity_id, cursor)
                 hass.bus.async_fire(
                     EVENT_UNREAD_UPDATED,
                     {"entity_id": entity_id, "unread_count": new_count},
