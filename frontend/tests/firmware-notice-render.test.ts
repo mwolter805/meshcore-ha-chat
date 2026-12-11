@@ -194,8 +194,25 @@ describe('Settings tab companion banner', () => {
 });
 
 describe('Devices tab repeater banner', () => {
+  // Two devices, so the rows start closed: the banner lives in the opened
+  // card, and a closed row shows only the small Update marker.
+  afterEach(() => localStorage.clear());
+
+  async function openAllRows(page: Page): Promise<void> {
+    const closed = page.shadowRoot!.querySelectorAll<HTMLButtonElement>('.row-toggle[aria-expanded="false"]');
+    expect(closed.length).toBeGreaterThan(0);
+    closed.forEach((b) => b.click());
+    await page.updateComplete;
+    expect(page.shadowRoot!.querySelector('.row-toggle[aria-expanded="false"]')).toBeNull();
+  }
+
+  function markers(page: Page): NodeListOf<Element> {
+    return page.shadowRoot!.querySelectorAll('.update-marker');
+  }
+
   it('shows the repeater banner and none for the client', async () => {
     const page = await mountDevices(makeHass({ [REPEATER_UPDATE]: updateState(REPEATER_UPDATE, 'on') }), REPEATER_UPDATE);
+    await openAllRows(page);
     const banners = page.shadowRoot!.querySelectorAll('.fw-notice');
     expect(banners).toHaveLength(1);
     expect(banners[0].textContent).toContain('for this repeater');
@@ -203,18 +220,43 @@ describe('Devices tab repeater banner', () => {
   });
 
   it('shows nothing for an older parent (no entity id) or a skipped version', async () => {
-    expect(banner(await mountDevices(makeHass({}), null))).toBeNull();
+    const none = await mountDevices(makeHass({}), null);
+    await openAllRows(none);
+    expect(banner(none)).toBeNull();
     mounted?.remove();
+    localStorage.clear();
     const skipped = await mountDevices(makeHass({ [REPEATER_UPDATE]: updateState(REPEATER_UPDATE, 'off', { skipped_version: '1.19.0' }) }), REPEATER_UPDATE);
+    await openAllRows(skipped);
     expect(banner(skipped)).toBeNull();
   });
 
   it('clears when the state flips to off after a rerender', async () => {
     const page = await mountDevices(makeHass({ [REPEATER_UPDATE]: updateState(REPEATER_UPDATE, 'on') }), REPEATER_UPDATE);
+    await openAllRows(page);
     expect(banner(page)).toBeTruthy();
     page.hass = makeHass({ [REPEATER_UPDATE]: updateState(REPEATER_UPDATE, 'off') });
     await page.updateComplete;
     expect(banner(page)).toBeNull();
+  });
+
+  it('marks only the closed repeater row, and the marker follows the live state', async () => {
+    const page = await mountDevices(makeHass({ [REPEATER_UPDATE]: updateState(REPEATER_UPDATE, 'on') }), REPEATER_UPDATE);
+    expect(banner(page)).toBeNull();
+    expect(markers(page)).toHaveLength(1);
+    expect(markers(page)[0].closest('.device-section')!.textContent).toContain('Test Repeater');
+    expect(markers(page)[0].textContent).toContain('Update');
+
+    page.hass = makeHass({ [REPEATER_UPDATE]: updateState(REPEATER_UPDATE, 'off') });
+    await page.updateComplete;
+    expect(markers(page)).toHaveLength(0);
+
+    page.hass = makeHass({ [REPEATER_UPDATE]: updateState(REPEATER_UPDATE, 'on') });
+    await page.updateComplete;
+    expect(markers(page)).toHaveLength(1);
+    // Opening the row swaps the marker for the full notice.
+    await openAllRows(page);
+    expect(markers(page)).toHaveLength(0);
+    expect(banner(page)).toBeTruthy();
   });
 });
 

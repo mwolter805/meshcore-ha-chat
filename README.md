@@ -31,7 +31,7 @@ Works as a **companion** to the [core meshcore integration](https://github.com/m
 </tr>
 <tr>
 <td><b>Chat</b> — channels and DMs in the left rail with All / Unread / DMs / Channels filters; messages rendered with sender, age, and delivery status (Repeated / Sent / Waiting).</td>
-<td><b>Devices</b> — per-device sensor tiles (SNR, RSSI, airtime, battery, message counts) with a neighbor table and quick-action buttons (Flood Advert, Sync Clock, Req Telemetry, Req Status).</td>
+<td><b>Devices</b> — one short row per device; click a row to open its card with sensor tiles (SNR, RSSI, airtime, battery, message counts), a message activity graph, a neighbor table and quick-action buttons (Flood Advert, Sync Clock).</td>
 </tr>
 <tr>
 <td><a href="https://raw.githubusercontent.com/mwolter805/meshcore-ha-chat/main/assets/screenshots/nodes-tab.jpg"><img src="https://raw.githubusercontent.com/mwolter805/meshcore-ha-chat/main/assets/screenshots/nodes-tab.jpg" alt="Nodes tab"></a></td>
@@ -77,7 +77,7 @@ Works as a **companion** to the [core meshcore integration](https://github.com/m
 <td width="50%"><a href="https://raw.githubusercontent.com/mwolter805/meshcore-ha-chat/main/assets/screenshots/device-command.jpg"><img src="https://raw.githubusercontent.com/mwolter805/meshcore-ha-chat/main/assets/screenshots/device-command.jpg" alt="Issue command picker"></a></td>
 </tr>
 <tr>
-<td><b>Device settings menu</b> — per-device gear menu: View Hidden Sensors, Issue Command, Reboot, Start OTA Update.</td>
+<td><b>Device settings menu</b> — per-device gear menu: View Hidden Sensors, Hide Message Activity Graph (repeaters), Issue Command, Reboot, Start OTA Update.</td>
 <td><b>Issue Command</b> — full command catalog grouped by category (Device Management, Device Info, etc.) — drives the underlying meshcore service from the panel.</td>
 </tr>
 <tr>

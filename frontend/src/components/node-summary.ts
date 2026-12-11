@@ -14,7 +14,13 @@ import './stacked-bar';
 import './info-tip';
 import './message-rate-chart';
 import type { StackedBarSegment } from './stacked-bar';
-import type { RatePoint } from './message-rate-chart';
+import type { MessageRateChart, RatePoint } from './message-rate-chart';
+
+/** Stands for the message activity graph in a device's hidden-sensor list
+ *  (localStorage `meshcore-hidden-sensors`). It has no dot, so it can never
+ *  match an entity id. */
+export const ACTIVITY_GRAPH_ID = 'meshcore-chat:message-activity';
+export const ACTIVITY_GRAPH_LABEL = 'Message activity graph';
 
 /**
  * Synthesized device descriptor for the Settings tab's companion device.
@@ -82,6 +88,11 @@ export class NodeSummary extends LitElement {
    *  Contact.last_advert). Used for the "Updated X ago" line beneath
    *  the coordinates in the Location hero tile. */
   @property({ type: Number }) fallbackUpdated?: number;
+  /** Right-click or a long press on the message activity graph asks to
+   *  hide it (a `tile-context-menu` event for ACTIVITY_GRAPH_ID). */
+  @property({ type: Boolean }) activityChartHideable = false;
+  /** The graph is hidden: it is not drawn and its history is not read. */
+  @property({ type: Boolean }) activityChartHidden = false;
 
   /** 48h message-rate history (msg/min) for the activity chart, fetched from
    *  recorder statistics for the node's *_rate sensors. */
@@ -226,6 +237,15 @@ export class NodeSummary extends LitElement {
       letter-spacing: 0.5px;
       margin-bottom: 8px;
       margin-top: 16px;
+    }
+    /* A long press on a phone hides the graph: keep iOS from selecting
+       text or showing its own pop-up while the finger is down. */
+    .activity-chart {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
     }
     .hidden-suffix {
       font-weight: 400;
@@ -430,7 +450,18 @@ export class NodeSummary extends LitElement {
    *  entity_id to avoid refetching on every update. */
   updated(changed: Map<string, unknown>) {
     if (!this.hass || !this.device) return;
-    if (!changed.has('hass') && !changed.has('device') && !changed.has('entities')) return;
+    if (
+      !changed.has('hass') && !changed.has('device') && !changed.has('entities')
+      && !changed.has('activityChartHidden')
+    ) return;
+    if (this.activityChartHidden) {
+      // Forget the history, so showing the graph again reads it afresh.
+      if (this._rateHistoryKey !== null || this._rateHistory.length) {
+        this._rateHistoryKey = null;
+        this._rateHistory = [];
+      }
+      return;
+    }
     const nbSent = this._findEntityIdMatching('nb_sent');
     const key = nbSent?.entity_id ?? null;
     if (key && key !== this._rateHistoryKey) {
@@ -494,11 +525,32 @@ export class NodeSummary extends LitElement {
   }
 
   private _renderMessageActivityCard() {
-    if (!this._rateHistory.length) return nothing;
-    return html`
+    if (this.activityChartHidden || !this._rateHistory.length) return nothing;
+    const chart = html`
       <div class="subsection-label">Message activity (48h)</div>
       <meshcore-message-rate-chart .data=${this._rateHistory}></meshcore-message-rate-chart>
     `;
+    if (!this.activityChartHideable) return chart;
+    return html`
+      <div class="activity-chart"
+           @contextmenu=${(e: MouseEvent) => this._fireActivityChartMenu(e)}
+           ${longPress(() => this._fireActivityChartMenu(undefined))}>
+        ${chart}
+      </div>
+    `;
+  }
+
+  private _fireActivityChartMenu(e: MouseEvent | undefined) {
+    e?.preventDefault();
+    // The press that opened the menu also toggled the chart's tooltip.
+    this.renderRoot
+      .querySelector<MessageRateChart>('meshcore-message-rate-chart')
+      ?.closeTooltip();
+    this.dispatchEvent(new CustomEvent('tile-context-menu', {
+      detail: { entityId: ACTIVITY_GRAPH_ID, label: ACTIVITY_GRAPH_LABEL },
+      bubbles: true,
+      composed: true,
+    }));
   }
 
   // ─── Hero row variants ────────────────────────────────────────────────

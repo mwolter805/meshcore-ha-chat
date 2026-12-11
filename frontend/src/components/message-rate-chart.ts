@@ -202,6 +202,12 @@ export class MessageRateChart extends LitElement {
     if (idx != null && idx !== this._hoverIndex) this._hoverIndex = idx;
   };
 
+  /** Close the tooltip, for example when a long press opens a window over
+   *  the chart (the press itself toggled the tooltip on). */
+  closeTooltip(): void {
+    this._hoverIndex = null;
+  }
+
   // Tap toggles: tapping the active column dismisses it, tapping another moves it.
   private _onPointerDown = (e: PointerEvent) => {
     const idx = this._indexFromEvent(e);

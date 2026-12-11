@@ -1,17 +1,23 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { panelStyles } from '../styles';
-import { firmwareNoticeStyles, renderFirmwareNotice } from '../firmware-notice';
+import { firmwareNoticeStyles, firmwareUpdateInfo, renderFirmwareNotice } from '../firmware-notice';
 import type { HomeAssistant, PanelConfig, ManagedDevice, MeshCoreDevice, NeighborInfo, Contact } from '../types';
 import { getManagedDevices, executeRemote, getNeighbors, getContacts } from '../api';
 import '../components/sensor-tile';
-import '../components/node-summary';
+import { ACTIVITY_GRAPH_ID, ACTIVITY_GRAPH_LABEL } from '../components/node-summary';
 import '../components/snr-chart';
 import '../components/confirm-dialog';
 import '../components/command-dialog';
 import { longPress } from '../directives/long-press';
 import { loadMeshcoreEntityRegistry, type EntityInfo } from '../utils/classify-entity';
 import { attachDialogA11y } from '../utils/dialog-a11y';
+import { watchMediaQuery } from '../utils/media-query';
+
+/** localStorage key for which device rows are open, by device key. */
+const OPEN_ROWS_KEY = 'meshcore-devices-open';
+/** Same width the panel header uses for its phone layout. */
+const PHONE_QUERY = '(max-width: 870px)';
 
 @customElement('meshcore-devices-page')
 export class DevicesPage extends LitElement {
@@ -51,6 +57,15 @@ export class DevicesPage extends LitElement {
   // Hidden sensors: device identifier key → set of hidden entity_ids
   // Persisted to localStorage under 'meshcore-hidden-sensors'
   @state() private _hiddenSensors: Record<string, string[]> = {};
+
+  /** Rows the user opened (true) or closed (false), by device key; kept in
+   *  localStorage under OPEN_ROWS_KEY. A missing key means the default:
+   *  closed, or open when the radio manages only one device. */
+  @state() private _openRows: Record<string, boolean> = {};
+  /** The window is phone-width, even when Home Assistant's own narrow flag
+   *  is off. */
+  @state() private _phoneWidth = false;
+  private _stopMediaWatch: (() => void) | null = null;
 
   // Context menu modal state (right-click / long-press on tile)
   @state() private _contextMenu: { entityId: string; label: string; deviceKey: string } | null = null;
@@ -141,52 +156,103 @@ export class DevicesPage extends LitElement {
         border-radius: 3px;
       }
 
-      /* Dashboard sections */
+      /* One card per device: a one-line row that opens to the full card.
+         Flex item spacing on this page uses margins, not flex gap (ignored
+         before Safari 14.1 and Chrome 84). */
       .device-section {
         background: var(--card-background-color, #fff);
         border: 1px solid var(--divider-color, #e0e0e0);
         border-radius: 12px;
-        padding: 20px;
-        margin-bottom: 16px;
+        margin-bottom: 8px;
       }
 
       .device-section:last-child {
         margin-bottom: 0;
       }
 
-      /* Flex item spacing on this page uses margins, not flex gap (ignored
-         before Safari 14.1 and Chrome 84). In a wrapping row each item
-         carries the space on its left and top, and the row pulls back by
-         the same amount, so every line starts where it did. */
-      .section-header {
+      .device-row {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        margin: -8px 0 16px -8px;
-        flex-wrap: wrap;
+        padding: 6px 12px 6px 6px;
       }
 
-      .section-header > * { margin: 8px 0 0 8px; }
-
-      .section-title {
+      .row-toggle {
         display: flex;
         align-items: center;
-        min-width: 0;
         flex: 1 1 auto;
+        min-width: 0;
+        padding: 6px;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
       }
 
-      .section-title > * + * { margin-left: 8px; }
+      .row-toggle > * + * { margin-left: 8px; }
+
+      .row-toggle:hover {
+        background: var(--secondary-background-color, #f0f0f0);
+      }
+
+      .row-chevron {
+        display: flex;
+        flex-shrink: 0;
+        color: var(--secondary-text-color);
+        transition: transform 0.15s;
+      }
+
+      .device-section.open .row-chevron {
+        transform: rotate(90deg);
+      }
+
+      .row-toggle .device-name {
+        flex: 0 1 auto;
+        min-width: 0;
+      }
+
+      .device-type {
+        flex-shrink: 0;
+        font-size: 12px;
+        color: var(--secondary-text-color);
+        white-space: nowrap;
+      }
+
+      /* Shown on a closed row when the repeater offers a firmware update;
+         the full notice is inside the opened card. */
+      .update-marker {
+        flex-shrink: 0;
+        padding: 0 8px;
+        border: 1px solid rgba(255, 152, 0, 0.45);
+        border-radius: 10px;
+        background: rgba(255, 152, 0, 0.15);
+        color: #e65100;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 18px;
+        white-space: nowrap;
+      }
 
       .header-controls {
         display: flex;
         align-items: center;
+        flex-shrink: 0;
+        margin-left: 8px;
       }
 
       .header-controls > * + * { margin-left: 4px; }
 
-      .section-title > div:last-child {
-        min-width: 0;
-        flex: 1 1 auto;
+      .device-body {
+        padding: 4px 20px 20px;
+      }
+
+      .device-details {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
       }
 
       .section-icon {
@@ -197,6 +263,11 @@ export class DevicesPage extends LitElement {
         height: 32px;
         border-radius: 8px;
         flex-shrink: 0;
+      }
+
+      .row-toggle .section-icon {
+        width: 28px;
+        height: 28px;
       }
 
       .section-icon.companion {
@@ -224,12 +295,13 @@ export class DevicesPage extends LitElement {
       }
 
       .device-meta {
+        min-width: 0;
         font-size: 12px;
         color: var(--secondary-text-color);
-        margin-top: 2px;
       }
 
       .device-meta span {
+        display: inline-block;
         margin-right: 12px;
       }
 
@@ -699,11 +771,17 @@ export class DevicesPage extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this._loadHiddenSensors();
+    this._loadOpenRows();
+    const watch = watchMediaQuery(PHONE_QUERY, (matches) => { this._phoneWidth = matches; });
+    this._phoneWidth = watch.matches;
+    this._stopMediaWatch = watch.stop;
     this._loadManagedDevices();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._stopMediaWatch?.();
+    this._stopMediaWatch = null;
     if (this._statusMessageTimeout !== null) {
       clearTimeout(this._statusMessageTimeout);
       this._statusMessageTimeout = null;
@@ -791,7 +869,7 @@ export class DevicesPage extends LitElement {
             <div class="modal-body">
               <button class="modal-action danger" @click=${this._hideSensorFromContext}>
                 <span class="modal-action-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg></span>
-                Hide Sensor
+                ${this._contextMenu.entityId === ACTIVITY_GRAPH_ID ? 'Hide Graph' : 'Hide Sensor'}
               </button>
             </div>
           </div>
@@ -839,6 +917,16 @@ export class DevicesPage extends LitElement {
                 <span class="modal-action-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg></span>
                 View Hidden Sensors (${(this._hiddenSensors[this._settingsDeviceKey!] || []).length})
               </button>
+
+              <!-- Hide the message activity graph (repeaters): the keyboard
+                   route, and the only one where long press does nothing -->
+              ${ctx.type === 'repeater'
+                && !(this._hiddenSensors[this._settingsDeviceKey!] || []).includes(ACTIVITY_GRAPH_ID) ? html`
+                <button class="modal-action" @click=${this._hideActivityGraphFromSettings}>
+                  <span class="modal-action-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/></svg></span>
+                  Hide Message Activity Graph
+                </button>
+              ` : nothing}
 
               <!-- Issue Command -->
               <button class="modal-action" ?disabled=${!ctx.isOnline} @click=${() => { this._closeSettingsModal(); this._openCommandDialog(ctx.device!, false); }}>
@@ -896,17 +984,27 @@ export class DevicesPage extends LitElement {
     }
     const isOnline = statusClass === 'online';
     const deviceKey = this._getManagedDeviceKey(device, type);
+    const open = this._isRowOpen(deviceKey);
+    const phone = this._isPhone();
     const entities = this._getDeviceEntities(device, type);
-    const hiddenCount = (this._hiddenSensors[deviceKey] || []).length;
+    const hiddenIds = this._hiddenSensors[deviceKey] || [];
+    // The graph shares the hidden list with the sensors but is not a sensor.
+    const graphHidden = type === 'repeater' && hiddenIds.includes(ACTIVITY_GRAPH_ID);
+    const hiddenCount = hiddenIds.filter(id => id !== ACTIVITY_GRAPH_ID).length;
     const showNeighbors = type === 'repeater' && device.neighbors_enabled;
     const neighborState = this._neighborData[device.pubkey_prefix];
+    // Only repeaters carry an update entity; the client check guards an odd
+    // payload.
+    const updateOffered = type === 'repeater'
+      && firmwareUpdateInfo(this.hass, device.firmware_update_entity_id) !== null;
 
     // Append uptime to the status label when online ("Online · 12d 19h").
     // node-summary hides the uptime row from the table because the value
     // lives here. Look up the uptime entity via the entity classifier's
-    // metricKey tag.
+    // metricKey tag. A closed row on a phone leaves it out to stay on one
+    // line.
     const uptimeInfo = entities.find(e => e.metricKey === 'uptime_hours');
-    const uptimeLabel = isOnline && uptimeInfo
+    const uptimeLabel = isOnline && uptimeInfo && (open || !phone)
       ? this._formatUptimeFromEntity(uptimeInfo.entity_id)
       : '';
 
@@ -927,36 +1025,41 @@ export class DevicesPage extends LitElement {
     const hasLoc = Number.isFinite(locLat) && Number.isFinite(locLon)
       && (locLat !== 0 || locLon !== 0);
 
-    // Lazy-load neighbors on first render if enabled
-    if (showNeighbors && !neighborState) {
+    // Neighbors load the first time a row is open, not for closed rows.
+    if (open && showNeighbors && !neighborState) {
       this._loadNeighbors(device);
     }
 
+    const bodyId = `device-body-${deviceKey}`;
+    const gear = html`
+      <button class="settings-btn" @click=${() => this._settingsDeviceKey = deviceKey} title="Device settings" aria-label="Device settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 00-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+      </button>
+    `;
+
     return html`
-      <div class="device-section" @tile-context-menu=${(e: CustomEvent) => this._onTileContextMenu(e, deviceKey)}>
-        <div class="section-header">
-          <div class="section-title">
-            <div class="section-icon ${type}">
+      <div class="device-section ${open ? 'open' : ''}" @tile-context-menu=${(e: CustomEvent) => this._onTileContextMenu(e, deviceKey)}>
+        <div class="device-row">
+          <button class="row-toggle" type="button"
+                  aria-expanded=${open ? 'true' : 'false'}
+                  aria-controls=${bodyId}
+                  @click=${() => this._toggleRow(deviceKey)}>
+            <span class="row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+            </span>
+            <span class="section-icon ${type}" aria-hidden="true">
               ${type === 'repeater'
-                ? html`<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 5c-3.87 0-7 3.13-7 7h2c0-2.76 2.24-5 5-5s5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4C5.93 1 1 5.93 1 12h2c0-4.97 4.03-9 9-9s9 4.03 9 9h2c0-6.07-4.93-11-11-11zm0 8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>`
-                : html`<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg>`}
-            </div>
-            <div>
-              <div class="device-name">${device.name}</div>
-              <div class="device-meta">
-                <span>${type === 'repeater' ? 'Repeater' : 'Client'}</span>
-                ${device.firmware_version ? html`<span>Firmware: v${device.firmware_version.match(/(\d+\.\d+\.\d+)/)?.[1] ?? device.firmware_version}</span>` : nothing}
-                <span>Key: ${device.pubkey_prefix}</span>
-                ${hasLoc
-                  ? html`<span>Loc: ${locLat.toFixed(4)}, ${locLon.toFixed(4)}</span>`
-                  : nothing}
-              </div>
-            </div>
-          </div>
+                ? html`<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 5c-3.87 0-7 3.13-7 7h2c0-2.76 2.24-5 5-5s5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4C5.93 1 1 5.93 1 12h2c0-4.97 4.03-9 9-9s9 4.03 9 9h2c0-6.07-4.93-11-11-11zm0 8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>`
+                : html`<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg>`}
+            </span>
+            <span class="device-name">${device.name}</span>
+            <span class="device-type">${type === 'repeater' ? 'Repeater' : 'Client'}</span>
+            ${!open && updateOffered
+              ? html`<span class="update-marker" title="Firmware update available">Update</span>`
+              : nothing}
+          </button>
           <div class="header-controls">
-            <button class="settings-btn" @click=${() => this._settingsDeviceKey = deviceKey} title="Device settings" aria-label="Device settings">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 00-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
-            </button>
+            ${phone ? nothing : gear}
             <div class="status-badge ${statusClass}"
                  @click=${() => device.status_entity_id && this._fireMoreInfo(device.status_entity_id)}
                  style="${device.status_entity_id ? 'cursor:pointer' : ''}">
@@ -966,32 +1069,86 @@ export class DevicesPage extends LitElement {
           </div>
         </div>
 
-        ${type === 'repeater'
-          ? renderFirmwareNotice(this.hass, device.firmware_update_entity_id, 'repeater')
-          : nothing}
+        ${open ? html`
+          <div class="device-body" id=${bodyId}>
+            <div class="device-details">
+              <div class="device-meta">
+                ${device.firmware_version ? html`<span>Firmware: v${device.firmware_version.match(/(\d+\.\d+\.\d+)/)?.[1] ?? device.firmware_version}</span>` : nothing}
+                <span>Key: ${device.pubkey_prefix}</span>
+                ${hasLoc
+                  ? html`<span>Loc: ${locLat.toFixed(4)}, ${locLon.toFixed(4)}</span>`
+                  : nothing}
+              </div>
+              ${phone ? gear : nothing}
+            </div>
 
-        ${entities.length > 0
-          ? html`
-              <meshcore-node-summary
-                .hass=${this.hass}
-                .device=${{ ...device, type }}
-                .entities=${entities}
-                .hiddenCount=${hiddenCount}
-                .fallbackLatitude=${fallbackLat}
-                .fallbackLongitude=${fallbackLon}
-                .fallbackUpdated=${fallbackUpdated}>
-              </meshcore-node-summary>
-            `
-          : nothing}
+            ${type === 'repeater'
+              ? renderFirmwareNotice(this.hass, device.firmware_update_entity_id, 'repeater')
+              : nothing}
 
-        ${showNeighbors ? this._renderInlineNeighbors(device, neighborState) : nothing}
+            ${entities.length > 0
+              ? html`
+                  <meshcore-node-summary
+                    .hass=${this.hass}
+                    .device=${{ ...device, type }}
+                    .entities=${entities}
+                    .hiddenCount=${hiddenCount}
+                    .activityChartHideable=${type === 'repeater'}
+                    .activityChartHidden=${graphHidden}
+                    .fallbackLatitude=${fallbackLat}
+                    .fallbackLongitude=${fallbackLon}
+                    .fallbackUpdated=${fallbackUpdated}>
+                  </meshcore-node-summary>
+                `
+              : nothing}
 
-        <div class="actions-row">
-          <button class="action-btn" ?disabled=${!isOnline} @click=${() => this._executeRemoteAction(device, 'advert')}>Flood Advert</button>
-          <button class="action-btn" ?disabled=${!isOnline} @click=${() => this._executeRemoteAction(device, 'clock sync')}>Sync Clock</button>
-        </div>
+            ${showNeighbors ? this._renderInlineNeighbors(device, neighborState) : nothing}
+
+            <div class="actions-row">
+              <button class="action-btn" ?disabled=${!isOnline} @click=${() => this._executeRemoteAction(device, 'advert')}>Flood Advert</button>
+              <button class="action-btn" ?disabled=${!isOnline} @click=${() => this._executeRemoteAction(device, 'clock sync')}>Sync Clock</button>
+            </div>
+          </div>
+        ` : nothing}
       </div>
     `;
+  }
+
+  // ─── Open rows ────────────────────────────────────────────────────
+
+  private _isPhone(): boolean {
+    return this.narrow || this._phoneWidth;
+  }
+
+  private _isRowOpen(deviceKey: string): boolean {
+    const stored = this._openRows[deviceKey];
+    if (typeof stored === 'boolean') return stored;
+    const { repeaters, clients } = this._managedDevices;
+    return repeaters.length + clients.length === 1;
+  }
+
+  private _toggleRow(deviceKey: string) {
+    this._openRows = { ...this._openRows, [deviceKey]: !this._isRowOpen(deviceKey) };
+    try {
+      localStorage.setItem(OPEN_ROWS_KEY, JSON.stringify(this._openRows));
+    } catch {
+      // localStorage full or unavailable: the row still opens for now.
+    }
+  }
+
+  private _loadOpenRows() {
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem(OPEN_ROWS_KEY) || '{}');
+      const rows: Record<string, boolean> = {};
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+          if (typeof value === 'boolean') rows[key] = value;
+        }
+      }
+      this._openRows = rows;
+    } catch {
+      this._openRows = {};
+    }
   }
 
   // ─── Inline Neighbors ─────────────────────────────────────────────
@@ -1553,6 +1710,14 @@ export class DevicesPage extends LitElement {
     this._settingsDeviceKey = null;
   }
 
+  private _hideActivityGraphFromSettings() {
+    const key = this._settingsDeviceKey;
+    if (!key) return;
+    this._hideSensor(key, ACTIVITY_GRAPH_ID);
+    this._showStatusMessage(`Hidden: ${ACTIVITY_GRAPH_LABEL}`, 'success');
+    this._closeSettingsModal();
+  }
+
   private _openHiddenSensorsList() {
     this._hiddenSensorsModalKey = this._settingsDeviceKey;
     this._settingsDeviceKey = null;
@@ -1566,6 +1731,7 @@ export class DevicesPage extends LitElement {
 
     // Resolve labels from entity registry cache
     const hiddenItems = hiddenIds.map(eid => {
+      if (eid === ACTIVITY_GRAPH_ID) return { entityId: eid, label: ACTIVITY_GRAPH_LABEL };
       // Search through _deviceEntities to find the label
       let label = eid;
       for (const entities of Object.values(this._deviceEntities)) {
@@ -1591,7 +1757,9 @@ export class DevicesPage extends LitElement {
                   <div class="hidden-sensor-item">
                     <div>
                       <div class="hidden-sensor-name">${item.label}</div>
-                      <div class="hidden-sensor-id">${item.entityId}</div>
+                      ${item.entityId === ACTIVITY_GRAPH_ID
+                        ? nothing
+                        : html`<div class="hidden-sensor-id">${item.entityId}</div>`}
                     </div>
                     <button class="unhide-btn" @click=${() => this._unhideSensor(deviceKey, item.entityId)}>Unhide</button>
                   </div>

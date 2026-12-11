@@ -126,19 +126,29 @@ The **Settings** tab has an Issue Command launcher near the bottom. Use it for a
 
 The command set comes straight from the meshcore SDK — anything `mesh_core.commands.<method>` exposes is reachable here.
 
+### Opening a device card
+
+The **Devices** tab shows one short row for each repeater and client: its name, its type and whether it is online. Click a row (or tab to it and press Enter) to open its card with the sensors, graphs, neighbors and buttons. Click the row again to close it. You can open as many cards as you like.
+
+Your browser remembers which cards you opened, so they stay open after a reload. Each browser and the phone app remembers its own. If your radio manages only one device, its card starts open.
+
+A small orange **Update** label on a closed row means new firmware is ready for that repeater. Open the card to read the full notice.
+
+On a wide screen the gear icon sits on the row. On a phone it is inside the opened card.
+
 ### Sending commands to a managed repeater/client
 
 Repeaters and remote clients have their own CLI surface, accessed by sending login + command over the air. The Devices tab wires this into a per-card menu.
 
 1. **Devices** tab.
-2. Click the gear icon on the repeater's card.
+2. Click the gear icon on the repeater's row (on a phone, open the card first; the gear is inside it).
 3. **Issue Command**.
 4. Same picker UI as the local launcher, but the catalogue is the **remote** command set (different shape from local because it goes through the firmware's CLI parser, not the SDK).
 5. **Run**.
 
 The companion will log in to the repeater first (using the password from the upstream `meshcore` integration's repeater config) and then fire the command. The response shows up in the dialog. If the repeater is offline, the command times out — there's no acknowledgement that the device received it, only that the radio sent it.
 
-A small subset of common ops also have first-class buttons on the card itself — **Flood Advert**, **Sync Clock**, **Req Telemetry**, **Req Status**, **Reboot**. Use those instead of digging through the command catalogue when they fit.
+Two common jobs also have their own buttons on the card itself: **Flood Advert** and **Sync Clock**. **Reboot** and **Start OTA Update** are in the gear menu. Use those instead of digging through the command catalogue when they fit.
 
 ### Changing radio settings on the companion
 
@@ -283,20 +293,22 @@ The fix is on the client device itself, in its MeshCore app:
 1. Enable **telemetry**, so the device has something to report.
 2. Allow your companion node to **request telemetry** — the device's permission/ACL for who may poll it.
 
-Once both are set, the next poll succeeds: the Online sensor flips to **on**, battery and telemetry sensors appear on the card, and the **Req Telemetry** button on the Devices tab returns data instead of timing out. To retry immediately instead of waiting for the next poll cycle, reload the upstream integration at **Settings → Devices & Services → MeshCore → ⋮ → Reload**.
+Once both are set, the next poll succeeds: the Online sensor flips to **on**, and battery and telemetry sensors appear on the card. To retry immediately instead of waiting for the next poll cycle, reload the upstream integration at **Settings → Devices & Services → MeshCore → ⋮ → Reload**.
 
 This is a property of the remote device, not a stale entity or stale config in Home Assistant — removing and re-adding the client doesn't change it.
 
 ### Showing a sensor you previously hid
 
-Long-pressing a sensor row on a device card and choosing **Hide** stops that sensor from rendering on the card. To bring it back:
+Right-click a sensor on a device card (on a phone, press and hold it) and choose **Hide Sensor**. The card stops showing that sensor. To bring it back:
 
 1. **Devices** tab (or **Settings** tab for the companion).
-2. Click the gear icon on the device card.
+2. Click the gear icon of that device.
 3. **View Hidden Sensors**.
-4. The modal lists every sensor you've hidden on that device with a per-row Restore button.
+4. The window lists everything you've hidden on that device. Click **Unhide** next to one, or **Unhide All** to bring them all back.
 
-Hidden-sensor preferences are per-device and stored in panel-local state — they don't follow the entity into the upstream `meshcore` integration's hidden list.
+A repeater's **Message activity** graph can be hidden the same way: right-click it (or press and hold it on a phone) and choose **Hide Graph**, or pick **Hide Message Activity Graph** in the gear menu. It shows up in the same hidden list as **Message activity graph**, and **Unhide** or **Unhide All** brings it back. Hiding the graph only changes what you see. Home Assistant keeps recording the numbers behind it.
+
+Hidden sensors and the hidden graph are remembered per device, in this browser only. They don't change anything in the upstream `meshcore` integration.
 
 ---
 
