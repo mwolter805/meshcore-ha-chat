@@ -1,5 +1,5 @@
 import { CommandDef } from '../types';
-import { AUTOADD_BITS } from '../firmware-vocabulary';
+import { AUTOADD_BITS, CONTACT_FLAG_BITS } from '../firmware-vocabulary';
 
 /**
  * Local device commands — executed directly on the connected companion device
@@ -17,12 +17,6 @@ export const LOCAL_COMMANDS: CommandDef[] = [
     dangerous: true,
   },
   {
-    name: 'poweroff',
-    description: 'Power off the device (v1.14.1+)',
-    category: 'Device Management',
-    dangerous: true,
-  },
-  {
     name: 'send_appstart',
     description: 'Initialize connection, returns SELF_INFO with device details',
     category: 'Device Management',
@@ -33,6 +27,24 @@ export const LOCAL_COMMANDS: CommandDef[] = [
     description: 'Query device info (firmware, capabilities, path hash mode)',
     category: 'Device Management',
     responseFormat: 'Device information including firmware version and capabilities',
+  },
+  {
+    // One free-text entry: a local entry's name must be the library method,
+    // so separate structured CLI entries cannot be built for the companion.
+    name: 'run_cli_command',
+    description: 'Run a text CLI command on this companion (v1.18.0+), e.g. get radio, set cad on, gps, get tz.offset. Name, radio and TX power changes made here are not shown in Home Assistant until the next device refresh; "set radio" here needs a reboot to apply',
+    category: 'Device Management',
+    dangerous: true,
+    dangerMessage: 'This runs any companion CLI command, including radio changes, renaming, reboot and power off.',
+    params: [
+      {
+        name: 'cmd',
+        type: 'string',
+        description: 'CLI command text, e.g. "get radio" or "set tz.offset -5"',
+        required: true,
+      },
+    ],
+    responseFormat: 'Command reply text, or "Unknown command"',
   },
 
   // ========================
@@ -145,24 +157,6 @@ export const LOCAL_COMMANDS: CommandDef[] = [
   },
 
   // ========================
-  // RX Gain (v1.14.1+)
-  // ========================
-  {
-    name: 'set_radio.rxgain',
-    description: 'Set RX boosted gain mode (SX1262/SX1268; also LR1110 v1.16.0+)',
-    category: 'Radio Settings',
-    params: [
-      {
-        name: 'state',
-        type: 'select',
-        description: 'Enable or disable RX boosted gain',
-        required: true,
-        options: ['on', 'off'],
-      },
-    ],
-  },
-
-  // ========================
   // Location
   // ========================
   {
@@ -211,26 +205,6 @@ export const LOCAL_COMMANDS: CommandDef[] = [
         ],
       },
     ],
-  },
-
-  // ========================
-  // Flood Configuration
-  // ========================
-  {
-    name: 'set_flood_max',
-    description: 'Set maximum flood hops (network-wide broadcast limit)',
-    category: 'Network',
-    params: [
-      {
-        name: 'val',
-        type: 'number',
-        description: 'Maximum number of hops for flood messages',
-        required: true,
-        min: 0,
-        max: 64,
-      },
-    ],
-    responseFormat: 'OK - flood max set to {val}',
   },
 
   // ========================
@@ -497,21 +471,6 @@ export const LOCAL_COMMANDS: CommandDef[] = [
     description: 'Export private key (may be disabled by firmware)',
     category: 'Advanced',
     responseFormat: 'Private key in hex format',
-  },
-  {
-    name: 'import_private_key',
-    description: 'Import private key (reboot required)',
-    category: 'Advanced',
-    dangerous: true,
-    dangerMessage: 'Importing a private key changes the device identity and all entity IDs. Automations, scripts, and dashboards using current entity IDs will need to be updated.',
-    params: [
-      {
-        name: 'key',
-        type: 'string',
-        description: 'Private key in hex format',
-        required: true,
-      },
-    ],
   },
   {
     name: 'sign',
@@ -957,6 +916,8 @@ export const LOCAL_COMMANDS: CommandDef[] = [
     name: 'change_contact_flags',
     description: 'Change a contact flags',
     category: 'Advanced',
+    dangerous: true,
+    dangerMessage: 'Allowing remote CLI lets that contact change this companion\'s radio settings and name, and reboot it.',
     params: [
       {
         name: 'contact',
@@ -966,9 +927,11 @@ export const LOCAL_COMMANDS: CommandDef[] = [
       },
       {
         name: 'flags',
-        type: 'number',
-        description: 'New flags (integer)',
+        label: 'Contact Flags',
+        type: 'bitmask',
+        description: 'The new flags replace all current ones',
         required: true,
+        bits: CONTACT_FLAG_BITS,
       },
     ],
   },
@@ -1017,13 +980,13 @@ export const LOCAL_COMMANDS: CommandDef[] = [
   },
   {
     name: 'set_flood_scope',
-    description: 'Set flood scope filter for broadcast messages',
+    description: 'Set the flood scope used for the next broadcast messages',
     category: 'Network',
     params: [
       {
         name: 'scope',
         type: 'string',
-        description: 'Flood scope (int, string, or hex)',
+        description: 'Region name (e.g. "public"); "0" or "None" = back to the default scope; "*" = send un-scoped (firmware v1.16.0+)',
         required: true,
       },
     ],

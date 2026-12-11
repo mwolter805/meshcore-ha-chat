@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ENUMS,
   AUTOADD_BITS,
+  CONTACT_FLAG_BITS,
   decodeEnum,
   decodeBitmask,
   num,
@@ -37,6 +38,17 @@ describe('decodeBitmask', () => {
       'Auto-Add Repeater': true,
       'Auto-Add Room Server': true,
       'Auto-Add Sensor': false,
+    });
+  });
+
+  it('gives each contact flag its own firmware bit, remote CLI at 0x10', () => {
+    expect(CONTACT_FLAG_BITS.map((b) => b.value)).toEqual([0x01, 0x02, 0x04, 0x08, 0x10]);
+    expect(decodeBitmask(0x11, CONTACT_FLAG_BITS)).toEqual({
+      Favourite: true,
+      'Allow base telemetry': false,
+      'Allow location telemetry': false,
+      'Allow environment telemetry': false,
+      'Allow remote CLI (v1.18.0+)': true,
     });
   });
 

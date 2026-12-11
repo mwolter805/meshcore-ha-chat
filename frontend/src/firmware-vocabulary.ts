@@ -67,6 +67,20 @@ export const AUTOADD_BITS: Array<{ label: string; value: number }> = [
   { label: 'Auto-Add Sensor', value: 0x10 }, //            AUTO_ADD_SENSOR            MyMesh.cpp:145
 ];
 
+/**
+ * Contact flags bitmask. Bit value → label.
+ * Defines: src/helpers/ContactInfo.h:29-33 at v1.19.0 (isFav=0x01,
+ * isTelemBaseAllowed=0x02, isTelemLocAllowed=0x04, isTelemEnvAllowed=0x08,
+ * isRemoteCLIAllowed=0x10, the last added in v1.18.0).
+ */
+export const CONTACT_FLAG_BITS: Array<{ label: string; value: number }> = [
+  { label: 'Favourite', value: 0x01 }, //                         isFav               ContactInfo.h:29
+  { label: 'Allow base telemetry', value: 0x02 }, //              isTelemBaseAllowed  ContactInfo.h:30
+  { label: 'Allow location telemetry', value: 0x04 }, //          isTelemLocAllowed   ContactInfo.h:31
+  { label: 'Allow environment telemetry', value: 0x08 }, //       isTelemEnvAllowed   ContactInfo.h:32
+  { label: 'Allow remote CLI (v1.18.0+)', value: 0x10 }, //       isRemoteCLIAllowed  ContactInfo.h:33
+];
+
 /** A bitmask decoded to a map of flag-label → set/unset. */
 export interface DecodedBitmask {
   [flagLabel: string]: boolean;
