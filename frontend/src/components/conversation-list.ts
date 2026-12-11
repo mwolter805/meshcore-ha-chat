@@ -34,6 +34,7 @@ export class ConversationList extends LitElement {
   @property({ type: String }) nodePrefix: string | null = null;
 
   @state() private _activeFilter: ChatFilter = 'all';
+  @state() private _typeFilter: Number | null = null;
   @state() private _filteredConversations: Array<Contact | Channel> = [];
 
   private _chatOrder = new ChatOrderController(this);
@@ -94,6 +95,8 @@ export class ConversationList extends LitElement {
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
     }
 
+    .type-bar { flex-wrap: wrap; }
+
     .filter-bar > * + * { margin-left: 4px; }
 
     .filter-btn {
@@ -119,6 +122,34 @@ export class ConversationList extends LitElement {
       background: rgba(var(--rgb-primary-color), 0.15);
       border-color: var(--primary-color, #03a9f4);
       color: var(--primary-color, #03a9f4);
+    }
+
+    .type-bar .filter-btn.client { border-left: 2px solid rgba(var(--rgb-client-color), 0.5) }
+    .type-bar .filter-btn.repeater { border-left: 2px solid rgba(var(--rgb-repeater-color), 0.5) }
+    .type-bar .filter-btn.room_server { border-left: 2px solid rgba(var(--rgb-room-server-color), 0.5) }
+    .type-bar .filter-btn.sensor { border-left: 2px solid rgba(var(--rgb-sensor-color), 0.5) }
+
+    .type-bar .filter-btn.active { border-left-width: 1px; }
+
+    .type-bar .filter-btn.active.client {
+      background: var(--client-color-bg);
+      color: var(--client-color);
+      border-color: rgba(var(--rgb-client-color), 0.5);
+    }
+    .type-bar .filter-btn.active.repeater {
+      background: var(--repeater-color-bg);
+      color: var(--repeater-color);
+      border-color: rgba(var(--rgb-repeater-color), 0.5);
+    }
+    .type-bar .filter-btn.active.room_server {
+      background: var(--room-server-color-bg);
+      color: var(--room-server-color);
+      border-color: rgba(var(--rgb-room-server-color), 0.5);
+    }
+    .type-bar .filter-btn.active.sensor {
+      background: var(--sensor-color-bg);
+      color: var(--sensor-color);
+      border-color: rgba(var(--rgb-sensor-color), 0.5);
     }
 
     .conversation-list {
@@ -269,6 +300,7 @@ export class ConversationList extends LitElement {
     if (
       changedProperties.has('conversations') ||
       changedProperties.has('_activeFilter') ||
+      changedProperties.has('_typeFilter') ||
       changedProperties.has('unreadCounts') ||
       this._lastChatOrder !== this._chatOrder.value
     ) {
@@ -297,6 +329,7 @@ export class ConversationList extends LitElement {
         ${this._renderFilterBtn('dms', 'DMs')}
         ${this._renderFilterBtn('channels', 'Channels')}
       </div>
+      ${this._renderDmsButtons()}
       <div
         class="conversation-list"
         role="listbox"
@@ -376,6 +409,50 @@ export class ConversationList extends LitElement {
         ${label}
       </button>
     `;
+  }
+
+  private _renderDmsButtons() {
+    if (this._activeFilter !== 'dms') {
+      return '';
+    }
+    // Array of all DMs as their types (int)
+    const dmTypes = this.conversations.filter(
+        (conv) => 'pubkey_prefix' in conv,
+    ).map(
+        (conv) => (conv as Contact).type
+    );
+
+    // For each Node type get the count
+    const buttons = Object.entries(NODE_TYPE_MAP)
+      .map(([num, name]) => ({
+        typeNum: Number(num),
+        name,
+        count: dmTypes.filter((t) => t === Number(num)).length,
+    }))
+    // Remove empty conversations.
+    .filter(({ count }) => count > 0)
+    // Render html
+    .map(({ typeNum, name, count }) => {
+      const isActive = this._typeFilter === typeNum;
+      const label = `${name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}s`;
+      return html`
+        <button
+          type="button"
+          class="filter-btn ${name} ${isActive ? 'active' : ''}"
+          @click=${() => this._setTypeFilter(typeNum)}>
+          ${label} <span class="count">(${count})</span>
+        </button>
+      `;
+    });
+    return buttons.length > 0 ? html`
+      <div class="filter-bar type-bar" role="tablist" aria-label="Direct message types filter">
+        ${buttons}
+      </div>`
+    : '';
+  }
+
+  private _setTypeFilter(typeFilter: Number) {
+    this._typeFilter = this._typeFilter === typeFilter ? null: typeFilter;
   }
 
   private _emptyMessage(): string {
@@ -472,6 +549,11 @@ export class ConversationList extends LitElement {
         this._filteredConversations = this.conversations.filter(
           (conv) => 'pubkey_prefix' in conv,
         );
+        if (this._typeFilter !== null) {
+          this._filteredConversations = this._filteredConversations.filter(
+            (conv) => (conv as Contact).type === this._typeFilter
+          );
+        }
         break;
       case 'channels':
         this._filteredConversations = this.conversations.filter(
