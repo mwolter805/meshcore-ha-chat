@@ -187,6 +187,42 @@ describe('Compact device rows', () => {
     expect(section(el, 'Hill Repeater').querySelector('.device-body')).toBeNull();
   });
 
+  it('point aria-controls only at a card that is in the page', async () => {
+    const el = await mount(two());
+    const t = toggle(section(el, 'Hill Repeater'));
+    expect(t.hasAttribute('aria-controls')).toBe(false);
+    t.click();
+    await el.updateComplete;
+    const id = t.getAttribute('aria-controls')!;
+    expect(el.shadowRoot!.getElementById(id)).toBe(section(el, 'Hill Repeater').querySelector('.device-body'));
+    t.click();
+    await el.updateComplete;
+    expect(t.hasAttribute('aria-controls')).toBe(false);
+  });
+
+  it('toggle from a click on empty row space, but not from the gear or badge', async () => {
+    const el = await mount(two());
+    const row = () => section(el, 'Hill Repeater').querySelector<HTMLElement>('.device-row')!;
+    const expanded = () => toggle(section(el, 'Hill Repeater')).getAttribute('aria-expanded');
+    row().click();
+    await el.updateComplete;
+    expect(expanded()).toBe('true');
+    row().querySelector<HTMLElement>('.header-controls')!.click();
+    await el.updateComplete;
+    expect(expanded()).toBe('false');
+    row().querySelector<HTMLElement>('.status-badge')!.click();
+    await el.updateComplete;
+    expect(expanded()).toBe('false');
+    row().querySelector<HTMLElement>('.settings-btn')!.click();
+    await el.updateComplete;
+    expect(expanded()).toBe('false');
+    expect($(el, '[data-a11y="device-settings"]')).toBeTruthy();
+    // The toggle itself still flips once per click (no double toggle).
+    toggle(section(el, 'Hill Repeater')).click();
+    await el.updateComplete;
+    expect(expanded()).toBe('true');
+  });
+
   it('remember open and closed rows per browser across a reload', async () => {
     let el = await mount(two());
     await open(el, 'Car Client');
@@ -230,18 +266,65 @@ describe('Compact device rows', () => {
     expect(section(el, 'Hill Repeater').querySelector('.device-body .settings-btn')).toBeNull();
   });
 
-  it('put the gear inside the card on a phone, and keep the closed row to one short badge', async () => {
+  it('put the gear inside the card on a phone, and keep the row to the name and a short badge', async () => {
     const el = await mount(two(), { narrow: true });
     let s = section(el, 'Hill Repeater');
     expect(s.querySelector('.settings-btn')).toBeNull();
     expect(s.querySelector('.status-badge')!.textContent!.trim()).toBe('Online');
+    // The icon shows the type; the word is kept for screen readers only.
+    expect(s.querySelector('.device-type')).toBeNull();
+    expect(s.querySelector('.row-toggle .visually-hidden')!.textContent).toBe('Repeater');
     s = await open(el, 'Hill Repeater');
     expect(s.querySelector('.device-row .settings-btn')).toBeNull();
+    expect(s.querySelector('.device-type')).toBeNull();
     const gear = s.querySelector<HTMLButtonElement>('.device-body .settings-btn')!;
-    expect(s.querySelector('.status-badge')!.textContent).toContain('Online · 1d 6h');
+    // The uptime moves from the badge into the opened card.
+    expect(s.querySelector('.status-badge')!.textContent!.trim()).toBe('Online');
+    expect(s.querySelector('.device-meta')!.textContent).toContain('Uptime: 1d 6h');
     gear.click();
     await el.updateComplete;
     expect($(el, '[data-a11y="device-settings"]')).toBeTruthy();
+  });
+
+  // happy-dom does no layout (every box measures 0), so these check the
+  // rules that size the row; the rendered widths were measured in headless
+  // Chrome at 320, 360 and 375 px.
+  it('keep a minimum width for the name, and let the badge give way first', async () => {
+    const css = (customElements.get('meshcore-devices-page') as unknown as { styles: Array<{ cssText: string }> })
+      .styles.map((s) => s.cssText).join('\n');
+    const rule = (sel: string) => {
+      const m = css.match(new RegExp(`(^|[}\\s])${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`));
+      return m ? m[2] : '';
+    };
+    const px = (decls: string, prop: string) => Number((decls.match(new RegExp(`(^|[;\\s])${prop}:\\s*(\\d+)px`)) ?? [])[2] ?? 0);
+    const name = rule('.row-toggle .device-name');
+    // A zero width keeps a long name from widening the toggle's minimum.
+    expect(name).toMatch(/(^|[;\s])width:\s*0[;\s]/);
+    expect(name).toMatch(/max-width:\s*max-content/);
+    expect(px(rule('.phone .row-toggle .device-name'), 'min-width')).toBeGreaterThanOrEqual(72);
+    // The toggle must not be allowed to shrink below its content.
+    expect(rule('.row-toggle')).not.toMatch(/min-width:\s*0/);
+    expect(rule('.header-controls .status-badge')).toMatch(/flex-shrink:\s*1/);
+    expect(rule('.header-controls')).toMatch(/min-width:\s*0/);
+  });
+
+  it('keep the 16px above the action buttons when a card has no sensors', async () => {
+    // The buttons' top margin must stay 16px so it merges with the 16px
+    // below the details line, as before the spacing fix.
+    const pages = ['meshcore-devices-page', 'meshcore-settings-page'];
+    await import('../src/pages/settings-page');
+    for (const tag of pages) {
+      const css = (customElements.get(tag) as unknown as { styles: Array<{ cssText: string }> })
+        .styles.map((s) => s.cssText).join('\n');
+      const row = css.match(/\.actions-row\s*\{([^}]*)\}/)![1];
+      expect(row, tag).toMatch(/margin:\s*16px 0 -6px -6px/);
+      expect(css, tag).toMatch(/\.actions-row > \*\s*\{\s*margin:\s*0 0 6px 6px/);
+    }
+    // Same for the spam filter's add row, whose 12px merges with the hint above.
+    await import('../src/components/spam-filter-card');
+    const spam = String((customElements.get('meshcore-spam-filter-card') as unknown as { styles: { cssText: string } }).styles.cssText
+      ?? (customElements.get('meshcore-spam-filter-card') as unknown as { styles: Array<{ cssText: string }> }).styles.map((s) => s.cssText).join('\n'));
+    expect(spam.match(/\.add-row\s*\{([^}]*)\}/)![1]).toMatch(/margin:\s*12px 0 -8px -8px/);
   });
 
   it('use the phone layout when the window is phone-width', async () => {
@@ -385,6 +468,26 @@ describe('Hiding the message activity graph', () => {
     await el.updateComplete;
     expect(stored()).toEqual({ [RPT_KEY]: [GRAPH] });
     expect($(el, '[data-a11y="device-settings"]')).toBeNull();
+  });
+
+  it('opens the Hide Graph window on a long press, and not on a short tap', async () => {
+    const { el, s } = await openRepeaterWithGraph();
+    const press = (type: string) => activity(s).dispatchEvent(new PointerEvent(type, {
+      bubbles: true, composed: true, button: 0, clientX: 40, clientY: 40, pointerType: 'touch',
+    }));
+    press('pointerdown');
+    await new Promise((r) => setTimeout(r, 150));
+    press('pointerup');
+    await new Promise((r) => setTimeout(r, 500));
+    await el.updateComplete;
+    expect($(el, '[data-a11y="tile-context"]')).toBeNull();
+
+    press('pointerdown');
+    await new Promise((r) => setTimeout(r, 600));
+    await el.updateComplete;
+    const action = $(el, '[data-a11y="tile-context"] .modal-action')!;
+    expect(action.textContent).toContain('Hide Graph');
+    press('pointerup');
   });
 
   it('closes the chart tooltip when the window opens, and stops iOS text selection', async () => {

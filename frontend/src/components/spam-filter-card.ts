@@ -100,14 +100,15 @@ export class SpamFilterCard extends LitElement {
       .rule.off .rule-pattern {
         opacity: 0.55;
       }
-      /* A wrapping row: each item carries 8px on its left and top, and the
-         row pulls back by the same (12px - 8px = 4px on top). */
+      /* A wrapping row: each item carries 8px on its left and bottom, and
+         the row pulls back by the same amount. The 12px top margin stays as
+         it was, so it still merges with the hint's margin above it. */
       .add-row {
         display: flex;
-        margin: 4px 0 0 -8px;
+        margin: 12px 0 -8px -8px;
         flex-wrap: wrap;
       }
-      .add-row > * { margin: 8px 0 0 8px; }
+      .add-row > * { margin: 0 0 8px 8px; }
       .add-row .form-input {
         flex: 1;
         min-width: 140px;

@@ -174,13 +174,16 @@ export class DevicesPage extends LitElement {
         display: flex;
         align-items: center;
         padding: 6px 12px 6px 6px;
+        cursor: pointer;
       }
 
+      /* The toggle keeps its default automatic minimum width, so it never
+         shrinks below its icons, the name's minimum and the Update marker;
+         when even that does not fit, the status badge gives way instead. */
       .row-toggle {
         display: flex;
         align-items: center;
         flex: 1 1 auto;
-        min-width: 0;
         padding: 6px;
         border: none;
         border-radius: 8px;
@@ -208,9 +211,15 @@ export class DevicesPage extends LitElement {
         transform: rotate(90deg);
       }
 
+      /* The name takes the row's spare width up to its full length. The
+         zero width keeps a long name from widening the toggle's minimum.
+         On a phone it also keeps room for its first few letters (below). */
       .row-toggle .device-name {
-        flex: 0 1 auto;
+        flex: 1 1 auto;
+        width: 0;
         min-width: 0;
+        max-width: -webkit-max-content;
+        max-width: max-content;
       }
 
       .device-type {
@@ -238,11 +247,33 @@ export class DevicesPage extends LitElement {
       .header-controls {
         display: flex;
         align-items: center;
-        flex-shrink: 0;
+        min-width: 0;
         margin-left: 8px;
       }
 
       .header-controls > * + * { margin-left: 4px; }
+
+      .header-controls .status-badge {
+        flex-shrink: 1;
+        min-width: 0;
+        overflow: hidden;
+      }
+
+      .status-text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
 
       .device-body {
         padding: 4px 20px 20px;
@@ -254,6 +285,16 @@ export class DevicesPage extends LitElement {
         justify-content: space-between;
         margin-bottom: 16px;
       }
+
+      /* Phone: the icon shows the type and the uptime sits in the opened
+         card, so the row spends its width on the name. */
+      .phone .device-row { padding: 4px 8px 4px 2px; }
+      .phone .row-toggle { padding: 4px; }
+      .phone .row-toggle > * + * { margin-left: 6px; }
+      .phone .row-toggle .section-icon { width: 24px; height: 24px; }
+      .phone .row-toggle .device-name { font-size: 15px; min-width: 72px; }
+      .phone .device-row .status-badge { padding: 4px 8px; }
+      .phone .update-marker { padding: 0 6px; font-size: 10px; }
 
       .section-icon {
         display: flex;
@@ -427,14 +468,16 @@ export class DevicesPage extends LitElement {
       }
 
       /* Action buttons */
-      /* A wrapping row: 16px above it is 10px here plus the items' 6px. */
+      /* A wrapping row: each item carries 6px on its left and bottom, and the
+         row pulls back by the same amount. The 16px top margin stays as it
+         was, so it still merges with the margin of the block above it. */
       .actions-row {
         display: flex;
         flex-wrap: wrap;
-        margin: 10px 0 0 -6px;
+        margin: 16px 0 -6px -6px;
       }
 
-      .actions-row > * { margin: 6px 0 0 6px; }
+      .actions-row > * { margin: 0 0 6px 6px; }
 
       /* An icon, when present, is followed by its text label. */
       .action-btn > svg { margin-right: 4px; }
@@ -810,7 +853,7 @@ export class DevicesPage extends LitElement {
     }
 
     return html`
-      <div class="devices-layout">
+      <div class="devices-layout ${this._isPhone() ? 'phone' : ''}">
         <div class="content-area">
           ${this._error ? html`<div class="error-state"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg> ${this._error}</div>` : nothing}
 
@@ -1001,10 +1044,10 @@ export class DevicesPage extends LitElement {
     // Append uptime to the status label when online ("Online · 12d 19h").
     // node-summary hides the uptime row from the table because the value
     // lives here. Look up the uptime entity via the entity classifier's
-    // metricKey tag. A closed row on a phone leaves it out to stay on one
-    // line.
+    // metricKey tag. On a phone the row has no room for it, so it moves
+    // into the opened card's details line instead.
     const uptimeInfo = entities.find(e => e.metricKey === 'uptime_hours');
-    const uptimeLabel = isOnline && uptimeInfo && (open || !phone)
+    const uptimeLabel = isOnline && uptimeInfo
       ? this._formatUptimeFromEntity(uptimeInfo.entity_id)
       : '';
 
@@ -1039,10 +1082,10 @@ export class DevicesPage extends LitElement {
 
     return html`
       <div class="device-section ${open ? 'open' : ''}" @tile-context-menu=${(e: CustomEvent) => this._onTileContextMenu(e, deviceKey)}>
-        <div class="device-row">
+        <div class="device-row" @click=${(e: Event) => this._onRowClick(e, deviceKey)}>
           <button class="row-toggle" type="button"
                   aria-expanded=${open ? 'true' : 'false'}
-                  aria-controls=${bodyId}
+                  aria-controls=${open ? bodyId : nothing}
                   @click=${() => this._toggleRow(deviceKey)}>
             <span class="row-chevron" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
@@ -1053,7 +1096,10 @@ export class DevicesPage extends LitElement {
                 : html`<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg>`}
             </span>
             <span class="device-name">${device.name}</span>
-            <span class="device-type">${type === 'repeater' ? 'Repeater' : 'Client'}</span>
+            ${phone
+              // The icon shows the type on a phone; screen readers still hear it.
+              ? html`<span class="visually-hidden">${type === 'repeater' ? 'Repeater' : 'Client'}</span>`
+              : html`<span class="device-type">${type === 'repeater' ? 'Repeater' : 'Client'}</span>`}
             ${!open && updateOffered
               ? html`<span class="update-marker" title="Firmware update available">Update</span>`
               : nothing}
@@ -1064,7 +1110,7 @@ export class DevicesPage extends LitElement {
                  @click=${() => device.status_entity_id && this._fireMoreInfo(device.status_entity_id)}
                  style="${device.status_entity_id ? 'cursor:pointer' : ''}">
               <span class="status-dot ${statusClass}"></span>
-              ${statusLabel}${uptimeLabel ? html` · ${uptimeLabel}` : nothing}
+              <span class="status-text">${statusLabel}${uptimeLabel && !phone ? html` · ${uptimeLabel}` : nothing}</span>
             </div>
           </div>
         </div>
@@ -1078,6 +1124,7 @@ export class DevicesPage extends LitElement {
                 ${hasLoc
                   ? html`<span>Loc: ${locLat.toFixed(4)}, ${locLon.toFixed(4)}</span>`
                   : nothing}
+                ${phone && uptimeLabel ? html`<span>Uptime: ${uptimeLabel}</span>` : nothing}
               </div>
               ${phone ? gear : nothing}
             </div>
@@ -1118,6 +1165,15 @@ export class DevicesPage extends LitElement {
 
   private _isPhone(): boolean {
     return this.narrow || this._phoneWidth;
+  }
+
+  /** A click on the row's empty space (its padding, or beside the gear and
+   *  badge) toggles it too; the gear and badge keep their own actions. */
+  private _onRowClick(e: Event, deviceKey: string) {
+    const target = e.target as Element;
+    if (target === e.currentTarget || target.classList.contains('header-controls')) {
+      this._toggleRow(deviceKey);
+    }
   }
 
   private _isRowOpen(deviceKey: string): boolean {

@@ -470,14 +470,16 @@ export class SettingsPage extends LitElement {
         grid-gap: 8px;
       }
 
-      /* A wrapping row: 16px above it is 10px here plus the items' 6px. */
+      /* A wrapping row: each item carries 6px on its left and bottom, and the
+         row pulls back by the same amount. The 16px top margin stays as it
+         was, so it still merges with the margin of the block above it. */
       .actions-row {
         display: flex;
         flex-wrap: wrap;
-        margin: 10px 0 0 -6px;
+        margin: 16px 0 -6px -6px;
       }
 
-      .actions-row > * { margin: 6px 0 0 6px; }
+      .actions-row > * { margin: 0 0 6px 6px; }
 
       /* An icon, when present, is followed by its text label. */
       .action-btn > svg { margin-right: 4px; }

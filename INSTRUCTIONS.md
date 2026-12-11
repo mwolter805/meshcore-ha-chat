@@ -128,7 +128,7 @@ The command set comes straight from the meshcore SDK — anything `mesh_core.com
 
 ### Opening a device card
 
-The **Devices** tab shows one short row for each repeater and client: its name, its type and whether it is online. Click a row (or tab to it and press Enter) to open its card with the sensors, graphs, neighbors and buttons. Click the row again to close it. You can open as many cards as you like.
+The **Devices** tab shows one short row for each repeater and client: its name, its type and whether it is online. Click a row (or tab to it and press Enter) to open its card with the sensors, graphs, neighbors and buttons. Click the row again to close it. You can open as many cards as you like. On a phone the row shows only the icon for the type (a radio-wave icon for a repeater, a phone icon for a client), and the uptime is inside the opened card.
 
 Your browser remembers which cards you opened, so they stay open after a reload. Each browser and the phone app remembers its own. If your radio manages only one device, its card starts open.
 
