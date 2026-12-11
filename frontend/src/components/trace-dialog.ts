@@ -206,14 +206,17 @@ export class TraceDialog extends LitElement {
     .repeater-picker {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 8px;
+      grid-gap: 8px;
     }
 
+    /* Flex item spacing in this file uses margins, not flex gap (ignored
+       before Safari 14.1 and Chrome 84); the grid uses grid-gap. */
     .picker-column {
       display: flex;
       flex-direction: column;
-      gap: 4px;
     }
+
+    .picker-column > * + * { margin-top: 4px; }
 
     .picker-column-label {
       font-size: 11px;
@@ -227,7 +230,6 @@ export class TraceDialog extends LitElement {
     .picker-list {
       display: flex;
       flex-direction: column;
-      gap: 4px;
       min-height: 60px;
       max-height: 200px;
       overflow-y: auto;
@@ -244,10 +246,12 @@ export class TraceDialog extends LitElement {
       margin-bottom: 4px;
     }
 
+    .picker-list > * + * { margin-top: 4px; }
+    .picker-item > * + * { margin-left: 4px; }
+
     .picker-item {
       display: flex;
       align-items: center;
-      gap: 4px;
       padding: 6px 8px;
       background: var(--primary-background-color, #fafafa);
       border-radius: 4px;
@@ -324,9 +328,10 @@ export class TraceDialog extends LitElement {
     .dialog-actions {
       display: flex;
       justify-content: flex-end;
-      gap: 8px;
       padding-top: 8px;
     }
+
+    .dialog-actions > * + * { margin-left: 8px; }
 
     .btn-primary {
       padding: 8px 16px;
@@ -360,10 +365,11 @@ export class TraceDialog extends LitElement {
     }
 
     /* Target row for both Select and Enter-path modes. */
+    .target-row > * + * { margin-left: 8px; }
+
     .target-row {
       display: flex;
       align-items: center;
-      gap: 8px;
       padding: 10px 12px;
       background: rgba(3, 169, 244, 0.08);
       border: 1px solid rgba(3, 169, 244, 0.25);

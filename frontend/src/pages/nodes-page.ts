@@ -102,10 +102,13 @@ export class NodesPage extends LitElement {
       height: 100%;
     }
 
+    /* Flex item spacing on this page uses margins, not flex gap (ignored
+       before Safari 14.1 and Chrome 84). */
+    .nodes-header > * + * { margin-top: 8px; }
+
     .nodes-header {
       display: flex;
       flex-direction: column;
-      gap: 8px;
       padding: 12px;
       background: var(--card-background-color, #fff);
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
@@ -116,13 +119,16 @@ export class NodesPage extends LitElement {
 
     .l1-filters {
       display: flex;
-      gap: 6px;
     }
+
+    .l1-filters > * + * { margin-left: 6px; }
+
+    /* The label text is followed by its count. */
+    .l1-btn > .l1-count { margin-left: 4px; }
 
     .l1-btn {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
       padding: 8px 14px;
       border: 1px solid var(--divider-color, #e0e0e0);
       border-radius: 20px;
@@ -179,14 +185,16 @@ export class NodesPage extends LitElement {
 
     .l2-bar {
       display: flex;
-      gap: 6px;
       align-items: center;
     }
+
+    .l2-bar > * + * { margin-left: 6px; }
+
+    .l2-btn > .l2-count { margin-left: 4px; }
 
     .l2-btn {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
       padding: 5px 10px;
       border: 1px solid var(--divider-color, #e0e0e0);
       border-radius: 14px;
@@ -250,10 +258,11 @@ export class NodesPage extends LitElement {
 
     /* ─── Search bar ────────────────────────────────────────────────── */
 
+    .search-bar > * + * { margin-left: 8px; }
+
     .search-bar {
       display: flex;
       align-items: center;
-      gap: 8px;
       background: var(--primary-background-color, #fafafa);
       border: 1px solid var(--divider-color, #e0e0e0);
       border-radius: 8px;
@@ -284,12 +293,18 @@ export class NodesPage extends LitElement {
       padding: 0 2px;
     }
 
+    /* A wrapping row: each item carries 8px on its left and top, and the
+       row pulls back by the same amount (its top pull-back cancels the 8px
+       it gets as a later child of the header column). */
     .header-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
       flex-wrap: wrap;
     }
+
+    .nodes-header > .header-actions { margin: 0 0 0 -8px; }
+
+    .header-actions > * { margin: 8px 0 0 8px; }
 
     .sync-btn {
       padding: 6px 12px;
@@ -339,7 +354,7 @@ export class NodesPage extends LitElement {
     .nodes-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 8px;
+      grid-gap: 8px;
     }
 
     .empty-state {
@@ -367,11 +382,12 @@ export class NodesPage extends LitElement {
     }
 
     .confirm-bar {
-      display: flex; align-items: center; gap: 8px;
+      display: flex; align-items: center;
       padding: 8px 12px; background: rgba(219, 68, 55, 0.08);
       border: 1px solid rgba(219, 68, 55, 0.2); border-radius: 6px;
       margin-bottom: 12px; font-size: 12px;
     }
+    .confirm-bar > * + * { margin-left: 8px; }
     .confirm-bar button {
       padding: 4px 10px; border: none; border-radius: 4px;
       font-size: 11px; font-weight: 600; cursor: pointer;
@@ -400,7 +416,10 @@ export class NodesPage extends LitElement {
 
     /* ─── Narrow overrides ──────────────────────────────────────────── */
 
-    :host([narrow]) .l1-filters { gap: 4px; flex-wrap: wrap; }
+    /* A wrapping row on a phone: 4px around each button, pulled back by
+       the same amount. */
+    :host([narrow]) .l1-filters { flex-wrap: wrap; margin: -4px 0 0 -4px; }
+    :host([narrow]) .l1-filters > * { margin: 4px 0 0 4px; }
     :host([narrow]) .l1-btn { font-size: 11px; padding: 5px 10px; }
     :host([narrow]) .l2-btn { font-size: 11px; padding: 5px 10px; }
     :host([narrow]) .nodes-grid { grid-template-columns: 1fr; }

@@ -260,10 +260,12 @@ export class MessageBubble extends LitElement {
       max-width: 280px;
     }
 
+    /* The icon's own 16px right margin (inline, on each icon) is the space
+       before the label: 4px of its own plus the 12px this row once spaced
+       with flex gap, which Safari before 14.1 and Chrome before 84 ignore. */
     .message-dialog-action {
       display: flex;
       align-items: center;
-      gap: 12px;
       width: 100%;
       padding: 14px 16px;
       border: none;
@@ -493,19 +495,19 @@ export class MessageBubble extends LitElement {
              @click=${(e: Event) => e.stopPropagation()}>
           <div class="message-dialog-preview">${msg.text}</div>
           <button class="message-dialog-action" @click=${() => this._copyText(msg.text)}>
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 4px;"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>Copy Text
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 16px;"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>Copy Text
           </button>
           ${!msg.isOutgoing && !msg.isSystem && replyTarget
             ? html`
                 <button class="message-dialog-action" @click=${() => this._replyToSender(replyTarget)}>
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 4px;"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>Reply
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 16px;"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>Reply
                 </button>
               `
             : html``}
           ${this.canHide && !msg.isOutgoing && !msg.isSystem && replyTarget && !msg.hidden
             ? html`
                 <button class="message-dialog-action" @click=${() => this._hideSender(replyTarget)}>
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 4px;"><path d="${HIDE_ICON_PATH}"/></svg>Hide this sender
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align: -2px; margin-right: 16px;"><path d="${HIDE_ICON_PATH}"/></svg>Hide this sender
                 </button>
               `
             : html``}

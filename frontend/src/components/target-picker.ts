@@ -117,7 +117,7 @@ export class TargetPicker extends LitElement {
       .filter-row {
         display: grid;
         grid-template-columns: minmax(140px, 200px) 1fr;
-        gap: 8px;
+        grid-gap: 8px;
         margin-bottom: 12px;
       }
 
@@ -128,7 +128,6 @@ export class TargetPicker extends LitElement {
       .results-list {
         display: flex;
         flex-direction: column;
-        gap: 4px;
         max-height: 50vh;
         overflow-y: auto;
         padding: 4px;
@@ -137,10 +136,14 @@ export class TargetPicker extends LitElement {
         border-radius: 6px;
       }
 
+      /* Item spacing uses margins, not flex gap (ignored before Safari 14.1
+         and Chrome 84). */
+      .results-list > * + * { margin-top: 4px; }
+      .result-row > * + * { margin-left: 8px; }
+
       .result-row {
         display: flex;
         align-items: center;
-        gap: 8px;
         padding: 10px 12px;
         background: var(--card-background-color, #fff);
         border-radius: 6px;

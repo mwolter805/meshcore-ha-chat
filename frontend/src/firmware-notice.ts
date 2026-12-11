@@ -76,12 +76,14 @@ export function renderFirmwareNotice(
 }
 
 export const firmwareNoticeStyles = css`
+  /* Item spacing uses margins, not flex gap (ignored before Safari 14.1 and
+     Chrome 84): each item carries 10px on its left and top, and the
+     padding is 10px smaller there, so the wrapped layout is unchanged. */
   .fw-notice {
     display: flex;
     align-items: center;
-    gap: 10px;
     flex-wrap: wrap;
-    padding: 10px 12px;
+    padding: 0 12px 10px 2px;
     margin: -4px 0 16px;
     border-radius: 8px;
     background: rgba(255, 152, 0, 0.1);
@@ -89,6 +91,7 @@ export const firmwareNoticeStyles = css`
     font-size: 13px;
     color: var(--primary-text-color);
   }
+  .fw-notice > * { margin: 10px 0 0 10px; }
   .fw-notice svg {
     flex-shrink: 0;
     color: #f57c00;

@@ -236,11 +236,35 @@ export class SettingsPage extends LitElement {
         border-radius: 3px;
       }
 
+      /* Flex item spacing on this page uses margins, not flex gap (ignored
+         before Safari 14.1 and Chrome 84). In a wrapping row each item
+         carries the space on its left and top, and the row pulls back by
+         the same amount, so every line starts where it did. */
       .section-row {
         display: flex;
-        gap: 12px;
         margin-bottom: 16px;
       }
+
+      .section-row > * + * { margin-left: 12px; }
+
+      .field-row { display: flex; }
+      .field-row > * + * { margin-left: 8px; }
+
+      .loading-row {
+        display: flex;
+        align-items: center;
+      }
+
+      .loading-row > * + * { margin-left: 8px; }
+
+      .identity-steps > * + * { margin-top: 8px; }
+
+      .header-controls {
+        display: flex;
+        align-items: center;
+      }
+
+      .header-controls > * + * { margin-left: 4px; }
 
       .section-row.full {
         flex: 1;
@@ -268,8 +292,10 @@ export class SettingsPage extends LitElement {
       .danger-zone-buttons {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        margin: -8px 0 0 -8px;
       }
+
+      .danger-zone-buttons > * { margin: 8px 0 0 8px; }
 
       .info-row {
         display: flex;
@@ -300,7 +326,7 @@ export class SettingsPage extends LitElement {
       .settings-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
-        gap: 16px;
+        grid-gap: 16px;
         margin-bottom: 16px;
       }
 
@@ -335,18 +361,20 @@ export class SettingsPage extends LitElement {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 16px;
-        gap: 8px;
+        margin: -8px 0 16px -8px;
         flex-wrap: wrap;
       }
+
+      .companion-header > * { margin: 8px 0 0 8px; }
 
       .section-title {
         display: flex;
         align-items: center;
-        gap: 8px;
         min-width: 0;
         flex: 1 1 auto;
       }
+
+      .section-title > * + * { margin-left: 8px; }
 
       .section-title > div:last-child {
         min-width: 0;
@@ -387,10 +415,12 @@ export class SettingsPage extends LitElement {
         margin-right: 12px;
       }
 
+      /* The dot is followed by a text label. */
+      .status-badge > .status-dot { margin-right: 4px; }
+
       .status-badge {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
         padding: 4px 10px;
         border-radius: 12px;
         font-size: 11px;
@@ -437,21 +467,25 @@ export class SettingsPage extends LitElement {
       .sensor-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-        gap: 8px;
+        grid-gap: 8px;
       }
 
+      /* A wrapping row: 16px above it is 10px here plus the items' 6px. */
       .actions-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 16px;
+        margin: 10px 0 0 -6px;
       }
+
+      .actions-row > * { margin: 6px 0 0 6px; }
+
+      /* An icon, when present, is followed by its text label. */
+      .action-btn > svg { margin-right: 4px; }
 
       .action-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
         padding: 6px 12px;
         border: 1px solid var(--divider-color, #e0e0e0);
         border-radius: 6px;
@@ -568,10 +602,12 @@ export class SettingsPage extends LitElement {
         overflow-y: auto;
       }
 
+      /* The icon is followed by the action's text label. */
+      .modal-action > .modal-action-icon { margin-right: 10px; }
+
       .modal-action {
         display: flex;
         align-items: center;
-        gap: 10px;
         padding: 12px 20px;
         cursor: pointer;
         transition: background 0.15s;
@@ -772,7 +808,7 @@ export class SettingsPage extends LitElement {
     if (this._loading) {
       statusMessage = html`
           <div style="display: flex; align-items: center; justify-content: center; padding: 32px; color: var(--secondary-text-color);">
-            <div style="display: flex; align-items: center; gap: 8px;">
+            <div class="loading-row">
               <div class="loading-spinner"></div>
               <span>Loading settings...</span>
             </div>
@@ -999,7 +1035,7 @@ export class SettingsPage extends LitElement {
               </div>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:4px;">
+          <div class="header-controls">
             <button class="settings-btn" @click=${() => (this._settingsModalOpen = true)} title="Device settings" aria-label="Device settings">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 00-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
             </button>
@@ -1098,10 +1134,10 @@ export class SettingsPage extends LitElement {
 
       <div class="info-row">
         <span class="info-label">Public Key</span>
-        <span class="info-value" style="display: flex; align-items: center; gap: 6px;">
+        <span class="info-value" style="display: flex; align-items: center;">
           ${this._deviceConfig.pubkey}
           <button
-            style="border: none; background: none; cursor: pointer; padding: 2px; color: var(--secondary-text-color); display: flex; align-items: center;"
+            style="margin-left: 6px; border: none; background: none; cursor: pointer; padding: 2px; color: var(--secondary-text-color); display: flex; align-items: center;"
             title="Copy public key"
             @click=${() => this._copyToClipboard(this._deviceConfig!.pubkey)}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
@@ -1121,7 +1157,7 @@ export class SettingsPage extends LitElement {
         <div style="font-size: 12px; color: var(--secondary-text-color); margin-bottom: 8px;">
           Changing the device name will change all entity IDs. Automations, scripts, and dashboards using current entity IDs will need to be updated.
         </div>
-        <div style="display: flex; gap: 8px;">
+        <div class="field-row">
           <input
             type="text"
             class="form-input"
@@ -1435,7 +1471,7 @@ export class SettingsPage extends LitElement {
 
   private _renderIdentityManagement() {
     return html`
-      <div style="display: flex; flex-direction: column; gap: 16px;">
+      <div style="display: flex; flex-direction: column;">
         <div class="danger-zone" style="margin-top: 0;">
           <div class="danger-zone-title">Regenerate Identity</div>
           <div style="font-size: 12px; color: var(--secondary-text-color); margin-bottom: 8px;">
@@ -1445,12 +1481,12 @@ export class SettingsPage extends LitElement {
             Regenerate Identity
           </button>
         </div>
-        <div class="danger-zone" style="margin-top: 0;">
+        <div class="danger-zone" style="margin-top: 16px;">
           <div class="danger-zone-title">Import Private Key</div>
           <div style="font-size: 12px; color: var(--secondary-text-color); margin-bottom: 8px;">
             Importing a key changes the device identity. This will change all entity IDs — automations, scripts, and dashboards using current entity IDs will need to be updated.
           </div>
-          <div style="display: flex; gap: 8px;">
+          <div class="field-row">
             <input
               type="text"
               class="form-input"
@@ -1827,7 +1863,7 @@ export class SettingsPage extends LitElement {
         <div style="font-size: 13px; color: var(--secondary-text-color); margin-bottom: 16px;">
           This typically takes 5–10 seconds. Please don't close this dialog.
         </div>
-        <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px;">
+        <ul class="identity-steps" style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column;">
           ${IDENTITY_FLOW_STEP_ORDER.map((entry) => {
             const isCompleted = state.completedSteps.has(entry.step);
             const isCurrent = state.currentStep === entry.step;
@@ -1841,8 +1877,8 @@ export class SettingsPage extends LitElement {
               color = 'var(--primary-color)';
             }
             return html`
-              <li style="display: flex; align-items: center; gap: 8px; color: ${color}; font-size: 14px;">
-                <span style="font-family: monospace; width: 1em;">${icon}</span>
+              <li style="display: flex; align-items: center; color: ${color}; font-size: 14px;">
+                <span style="font-family: monospace; width: 1em; margin-right: 8px;">${icon}</span>
                 <span>${entry.label}</span>
               </li>
             `;

@@ -74,10 +74,12 @@ export class SpamFilterCard extends LitElement {
       .rule {
         display: flex;
         align-items: center;
-        gap: 8px;
         padding: 8px 0;
         border-bottom: 1px solid var(--divider-color, #e0e0e0);
       }
+      /* Item spacing uses margins, not flex gap (ignored before Safari 14.1
+         and Chrome 84). */
+      .rule > * + * { margin-left: 8px; }
       .rule-main {
         flex: 1;
         min-width: 0;
@@ -98,12 +100,14 @@ export class SpamFilterCard extends LitElement {
       .rule.off .rule-pattern {
         opacity: 0.55;
       }
+      /* A wrapping row: each item carries 8px on its left and top, and the
+         row pulls back by the same (12px - 8px = 4px on top). */
       .add-row {
         display: flex;
-        gap: 8px;
-        margin-top: 12px;
+        margin: 4px 0 0 -8px;
         flex-wrap: wrap;
       }
+      .add-row > * { margin: 8px 0 0 8px; }
       .add-row .form-input {
         flex: 1;
         min-width: 140px;

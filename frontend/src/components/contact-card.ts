@@ -13,10 +13,13 @@ export class ContactCard extends LitElement {
       height: 100%;
     }
 
+    /* Item spacing uses margins, not flex gap (ignored before Safari 14.1
+       and Chrome 84). */
+    .contact-card > * + * { margin-left: 12px; }
+
     .contact-card {
       display: flex;
       align-items: center;
-      gap: 12px;
       padding: 12px;
       border: 1px solid var(--divider-color, #e0e0e0);
       border-radius: 8px;

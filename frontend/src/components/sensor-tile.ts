@@ -31,12 +31,15 @@ export class SensorTile extends LitElement {
       background: var(--primary-background-color, #fafafa);
       border: 1px solid var(--divider-color, #e0e0e0);
       min-width: 0;
-      gap: 4px;
       transition: border-color 0.2s;
       cursor: pointer;
       user-select: none;
       -webkit-user-select: none;
     }
+
+    /* Item spacing uses margins, not flex gap (ignored before Safari 14.1
+       and Chrome 84). */
+    .tile > * + * { margin-top: 4px; }
 
     .tile:hover {
       border-color: var(--primary-color, #03a9f4);
@@ -49,12 +52,13 @@ export class SensorTile extends LitElement {
     .tile-value-row {
       display: flex;
       align-items: center;
-      gap: 6px;
       font-size: 18px;
       font-weight: 600;
       color: var(--primary-text-color);
       line-height: 1.2;
     }
+
+    .tile-value-row > * + * { margin-left: 6px; }
 
     .tile-icon {
       display: flex;

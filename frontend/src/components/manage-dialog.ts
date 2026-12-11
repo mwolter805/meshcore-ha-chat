@@ -166,14 +166,19 @@ export class ManageDialog extends LitElement {
     }
 
     /* Filter chips (Contacts tab) */
+    /* Item spacing in this file uses margins, not flex gap (ignored before
+       Safari 14.1 and Chrome 84). In a wrapping row each item carries the
+       space on its left and top, and the row's own padding (or margin) is
+       reduced by the same amount, so every line starts where it did. */
     .filter-bar {
       display: flex;
-      gap: 8px;
-      padding: 10px 16px 6px 16px;
+      padding: 2px 16px 6px 8px;
       flex-wrap: wrap;
       flex-shrink: 0;
       align-items: center;
     }
+
+    .filter-bar > * { margin: 8px 0 0 8px; }
 
     .filter-bar-label {
       font-size: 11px;
@@ -186,9 +191,13 @@ export class ManageDialog extends LitElement {
 
     .filter-bar-group {
       display: flex;
-      gap: 4px;
       flex-wrap: wrap;
     }
+
+    /* The group's 8px from the bar is split: 4px on the group, 4px on each
+       chip, which is also the 4px between chips. */
+    .filter-bar > .filter-bar-group { margin: 4px 0 0 4px; }
+    .filter-bar-group > * { margin: 4px 0 0 4px; }
 
     .filter-chip {
       padding: 4px 10px;
@@ -263,10 +272,11 @@ export class ManageDialog extends LitElement {
     }
 
     /* Contact items */
+    .contact-item > * + * { margin-left: 12px; }
+
     .contact-item {
       display: flex;
       align-items: center;
-      gap: 12px;
       padding: 12px 16px;
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
       transition: background 0.15s;
@@ -307,9 +317,10 @@ export class ManageDialog extends LitElement {
     .contact-meta {
       display: flex;
       align-items: center;
-      gap: 8px;
       margin-top: 2px;
     }
+
+    .contact-meta > * + * { margin-left: 8px; }
 
     .contact-prefix {
       font-size: 12px;
@@ -387,9 +398,10 @@ export class ManageDialog extends LitElement {
     .confirm-inline {
       display: flex;
       align-items: center;
-      gap: 6px;
       flex-shrink: 0;
     }
+
+    .confirm-inline > * + * { margin-left: 6px; }
 
     .confirm-inline .confirm-text {
       font-size: 12px;
@@ -417,10 +429,11 @@ export class ManageDialog extends LitElement {
     }
 
     /* Channel items */
+    .channel-item > * + * { margin-left: 12px; }
+
     .channel-item {
       display: flex;
       align-items: center;
-      gap: 12px;
       padding: 12px 16px;
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
       transition: background 0.15s;
@@ -466,16 +479,16 @@ export class ManageDialog extends LitElement {
 
     .channel-actions {
       display: flex;
-      gap: 6px;
       flex-shrink: 0;
     }
+
+    .channel-actions > * + * { margin-left: 6px; }
 
     /* Add channel button at bottom */
     .add-channel-btn {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
       margin: 12px 16px;
       padding: 10px 16px;
       border: 2px dashed var(--divider-color, #e0e0e0);
@@ -522,8 +535,10 @@ export class ManageDialog extends LitElement {
       padding: 32px;
       color: var(--secondary-text-color);
       font-size: 13px;
-      gap: 8px;
     }
+
+    /* The spinner is followed by a text label. */
+    .loading-state > .loading-spinner { margin-right: 8px; }
 
     .loading-spinner {
       width: 20px;

@@ -64,17 +64,21 @@ export class MessageSearch extends LitElement {
     .search-header {
       display: flex;
       flex-direction: column;
-      gap: 8px;
       padding: 12px;
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
       flex-shrink: 0;
     }
 
+    /* Item spacing in this file uses margins, not flex gap (ignored before
+       Safari 14.1 and Chrome 84). */
+    .search-header > * + * { margin-top: 8px; }
+
     .search-row {
       display: flex;
-      gap: 8px;
       align-items: center;
     }
+
+    .search-row > * + * { margin-left: 8px; }
 
     .search-input {
       flex: 1;
@@ -116,8 +120,9 @@ export class MessageSearch extends LitElement {
 
     .filters {
       display: flex;
-      gap: 8px;
     }
+
+    .filters > * + * { margin-left: 8px; }
 
     .filter-input {
       flex: 1;
@@ -162,12 +167,13 @@ export class MessageSearch extends LitElement {
     .result-item {
       display: flex;
       flex-direction: column;
-      gap: 4px;
       padding: 10px 12px;
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
       cursor: pointer;
       transition: background 0.15s;
     }
+
+    .result-item > * + * { margin-top: 4px; }
 
     .result-item:hover {
       background: rgba(0, 0, 0, 0.02);
@@ -180,10 +186,11 @@ export class MessageSearch extends LitElement {
     .result-meta {
       display: flex;
       align-items: center;
-      gap: 8px;
       font-size: 11px;
       color: var(--secondary-text-color);
     }
+
+    .result-meta > * + * { margin-left: 8px; }
 
     .result-sender {
       font-weight: 600;
@@ -240,7 +247,6 @@ export class MessageSearch extends LitElement {
       padding: 24px;
       color: var(--secondary-text-color);
       font-size: 13px;
-      gap: 8px;
     }
   `;
 

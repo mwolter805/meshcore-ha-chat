@@ -99,37 +99,47 @@ export class NodeSummary extends LitElement {
     .hero-row {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 12px;
+      grid-gap: 12px;
       margin-bottom: 16px;
     }
+    /* Flex item spacing in this component uses margins, not flex gap
+       (ignored before Safari 14.1 and Chrome 84); grids use grid-gap. A
+       child that has its own top margin gets it added to the 8px. */
     .hero-tile {
       background: var(--secondary-background-color, #f0f0f0);
       border-radius: 10px;
       padding: 12px 14px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
       cursor: pointer;
       border: 1px solid transparent;
       transition: border-color 0.15s;
     }
+    .hero-tile > * + * { margin-top: 8px; }
+    .hero-tile > .err-line { margin-top: 11px; }
+    .hero-tile > .dup-line { margin-top: 10px; }
+    .hero-tile > .loc-updated { margin-top: 10px; }
     .hero-tile:hover { border-color: var(--primary-color, #03a9f4); }
     .hero-tile-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: 0.4px;
       color: var(--secondary-text-color);
     }
+    .hero-tile-head > * + * { margin-left: 8px; }
+    /* A wrapping row: each item carries 6px on its left and top, and the
+       row pulls back by the same (its 8px from the tile row above is 2px
+       plus the items' 6px). */
     .hero-tile-value {
       display: flex;
       align-items: baseline;
-      gap: 6px;
       flex-wrap: wrap;
     }
+    .hero-tile > .hero-tile-value { margin: 2px 0 0 -6px; }
+    .hero-tile-value > * { margin: 6px 0 0 6px; }
     .hero-tile-value .primary {
       font-size: 22px;
       font-weight: 600;
@@ -166,17 +176,17 @@ export class NodeSummary extends LitElement {
     .ra-legend {
       display: flex;
       flex-wrap: wrap;
-      gap: 4px 12px;
-      margin-top: 4px;
+      margin: 0 0 0 -12px;
       font-size: 11px;
       color: var(--secondary-text-color);
     }
+    .ra-legend > * { margin: 4px 0 0 12px; }
     .ra-legend-item {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
       white-space: nowrap;
     }
+    .ra-legend-item > .legend-swatch { margin-right: 4px; }
     .ra-legend-item:hover {
       color: var(--primary-text-color);
       cursor: pointer;
@@ -232,7 +242,7 @@ export class NodeSummary extends LitElement {
     .sensor-grid {
       display: grid;
       grid-template-columns: 1fr;
-      column-gap: 28px;
+      grid-column-gap: 28px;
     }
     @container (min-width: 620px) {
       .sensor-grid { grid-template-columns: 1fr 1fr; }
@@ -250,7 +260,7 @@ export class NodeSummary extends LitElement {
       display: grid;
       grid-template-columns: 14px minmax(0, 1fr) auto minmax(72px, 120px);
       align-items: center;
-      gap: 10px;
+      grid-gap: 10px;
       padding: 8px 4px;
       border-top: 1px solid var(--divider-color);
       font-size: 13px;
@@ -262,8 +272,9 @@ export class NodeSummary extends LitElement {
       min-width: 0;
       display: flex;
       align-items: center;
-      gap: 4px;
     }
+    /* The label text is followed by an optional info tip. */
+    .si-label > * { margin-left: 4px; }
     .si-value {
       color: var(--primary-text-color);
       font-weight: 500;
@@ -284,7 +295,6 @@ export class NodeSummary extends LitElement {
     .map-link {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
       padding: 4px 10px;
       border-radius: 12px;
       background: var(--info-bg, rgba(33, 150, 243, 0.18));
@@ -294,6 +304,7 @@ export class NodeSummary extends LitElement {
       text-decoration: none;
       cursor: pointer;
     }
+    .map-link > * + * { margin-left: 6px; }
     .coord-pair {
       font-family: ui-monospace, 'SF Mono', Menlo, monospace;
       font-size: 13px;
@@ -347,20 +358,23 @@ export class NodeSummary extends LitElement {
       background: var(--warning, #ff9800);
     }
     /* Unified legend beneath the Messages Received bar stack. */
+    /* A wrapping row (4px between lines, 10px between items). Its top
+       margin is 8px (tile row) + 5px (its own) - 4px (carried by items). */
     .msg-legend {
       display: flex;
       flex-wrap: wrap;
-      gap: 4px 10px;
-      margin-top: 5px;
+      margin: 1px 0 0 -10px;
       font-size: 10px;
       color: var(--secondary-text-color);
     }
+    .hero-tile > .msg-legend { margin: 9px 0 0 -10px; }
+    .msg-legend > span { margin: 4px 0 0 10px; }
     .msg-legend > span {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
       white-space: nowrap;
     }
+    .msg-legend > span > .msg-swatch { margin-right: 4px; }
     .msg-swatch {
       width: 8px;
       height: 8px;

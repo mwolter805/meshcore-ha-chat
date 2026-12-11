@@ -241,7 +241,6 @@ export class ChatPage extends LitElement {
       display: flex;
       width: 100%;
       height: 100%;
-      gap: 0;
     }
 
     .chat-main {
@@ -283,10 +282,13 @@ export class ChatPage extends LitElement {
       border-radius: 3px;
     }
 
+    /* Flex item spacing in this file uses margins, not flex gap (ignored
+       before Safari 14.1 and Chrome 84). */
+    .input-area > * + * { margin-left: 8px; }
+
     .input-area {
       display: flex;
       align-items: flex-end;
-      gap: 8px;
       padding: 8px 12px 12px;
       border-top: 1px solid var(--divider-color, #e0e0e0);
       background: var(--input-bg);
@@ -388,10 +390,11 @@ export class ChatPage extends LitElement {
       opacity: 0.7;
     }
 
+    .error-state > * + * { margin-left: 8px; }
+
     .error-state {
       display: flex;
       align-items: center;
-      gap: 8px;
       padding: 12px 16px;
       color: var(--error-color, #db4437);
       font-size: 13px;
@@ -407,8 +410,10 @@ export class ChatPage extends LitElement {
       padding: 24px;
       color: var(--secondary-text-color, #727272);
       font-size: 14px;
-      gap: 8px;
     }
+
+    /* The spinner is followed by a text label. */
+    .loading-state > .loading-spinner { margin-right: 8px; }
 
     .loading-older {
       display: flex;
@@ -431,10 +436,14 @@ export class ChatPage extends LitElement {
       }
     }
 
+    .date-separator::before,
+    .unread-divider::before { margin-right: 12px; }
+    .date-separator::after,
+    .unread-divider::after { margin-left: 12px; }
+
     .date-separator {
       display: flex;
       align-items: center;
-      gap: 12px;
       margin: 16px 0 12px;
       color: var(--secondary-text-color, #727272);
       font-size: 12px;
@@ -452,7 +461,6 @@ export class ChatPage extends LitElement {
     .unread-divider {
       display: flex;
       align-items: center;
-      gap: 12px;
       margin: 12px 0;
       color: var(--error-color, #db4437);
       font-size: 12px;
@@ -511,7 +519,6 @@ export class ChatPage extends LitElement {
     .scope-chip {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
       margin-left: 8px;
       padding: 1px 8px;
       border: none;
@@ -545,9 +552,10 @@ export class ChatPage extends LitElement {
     .chat-header-actions {
       display: flex;
       align-items: center;
-      gap: 4px;
       margin-left: auto;
     }
+
+    .chat-header-actions > * + * { margin-left: 4px; }
 
     .header-action-btn {
       display: flex;

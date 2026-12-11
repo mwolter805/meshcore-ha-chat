@@ -154,22 +154,35 @@ export class DevicesPage extends LitElement {
         margin-bottom: 0;
       }
 
+      /* Flex item spacing on this page uses margins, not flex gap (ignored
+         before Safari 14.1 and Chrome 84). In a wrapping row each item
+         carries the space on its left and top, and the row pulls back by
+         the same amount, so every line starts where it did. */
       .section-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 16px;
-        gap: 8px;
+        margin: -8px 0 16px -8px;
         flex-wrap: wrap;
       }
+
+      .section-header > * { margin: 8px 0 0 8px; }
 
       .section-title {
         display: flex;
         align-items: center;
-        gap: 8px;
         min-width: 0;
         flex: 1 1 auto;
       }
+
+      .section-title > * + * { margin-left: 8px; }
+
+      .header-controls {
+        display: flex;
+        align-items: center;
+      }
+
+      .header-controls > * + * { margin-left: 4px; }
 
       .section-title > div:last-child {
         min-width: 0;
@@ -220,10 +233,12 @@ export class DevicesPage extends LitElement {
         margin-right: 12px;
       }
 
+      /* The dot is followed by a text label. */
+      .status-badge > .status-dot { margin-right: 4px; }
+
       .status-badge {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
         padding: 4px 10px;
         border-radius: 12px;
         font-size: 11px;
@@ -272,7 +287,7 @@ export class DevicesPage extends LitElement {
       .sensor-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-        gap: 8px;
+        grid-gap: 8px;
       }
 
       /* Neighbor section */
@@ -340,18 +355,22 @@ export class DevicesPage extends LitElement {
       }
 
       /* Action buttons */
+      /* A wrapping row: 16px above it is 10px here plus the items' 6px. */
       .actions-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 16px;
+        margin: 10px 0 0 -6px;
       }
+
+      .actions-row > * { margin: 6px 0 0 6px; }
+
+      /* An icon, when present, is followed by its text label. */
+      .action-btn > svg { margin-right: 4px; }
 
       .action-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
         padding: 6px 12px;
         border: 1px solid var(--divider-color, #e0e0e0);
         border-radius: 6px;
@@ -392,8 +411,11 @@ export class DevicesPage extends LitElement {
         padding: 48px 16px;
         color: var(--secondary-text-color);
         font-size: 14px;
-        gap: 8px;
       }
+
+      /* The spinner is followed by a text label. */
+      .loading-state > .loading-spinner { margin-right: 8px; }
+      .neighbor-loading > .loading-spinner { margin-right: 6px; }
 
       .loading-spinner {
         width: 20px;
@@ -407,7 +429,6 @@ export class DevicesPage extends LitElement {
       .neighbor-loading {
         display: flex;
         align-items: center;
-        gap: 6px;
         padding: 12px 0;
         color: var(--secondary-text-color);
         font-size: 13px;
@@ -420,10 +441,12 @@ export class DevicesPage extends LitElement {
 
       @keyframes spin { to { transform: rotate(360deg); } }
 
+      /* An icon followed by the error text. */
+      .error-state > svg { margin-right: 8px; }
+
       .error-state {
         display: flex;
         align-items: center;
-        gap: 8px;
         padding: 12px 16px;
         color: var(--error-color, #db4437);
         font-size: 13px;
@@ -560,10 +583,12 @@ export class DevicesPage extends LitElement {
         overflow-y: auto;
       }
 
+      /* The icon is followed by the action's text label. */
+      .modal-action > .modal-action-icon { margin-right: 10px; }
+
       .modal-action {
         display: flex;
         align-items: center;
-        gap: 10px;
         padding: 12px 20px;
         cursor: pointer;
         transition: background 0.15s;
@@ -928,7 +953,7 @@ export class DevicesPage extends LitElement {
               </div>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:4px;">
+          <div class="header-controls">
             <button class="settings-btn" @click=${() => this._settingsDeviceKey = deviceKey} title="Device settings" aria-label="Device settings">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 00-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
             </button>

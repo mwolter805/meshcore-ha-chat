@@ -78,10 +78,13 @@ export class NodeDetailDialog extends LitElement {
     .dialog-header {
       display: flex;
       align-items: center;
-      gap: 12px;
       padding: 16px;
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
     }
+
+    /* Flex item spacing in this file uses margins, not flex gap (ignored
+       before Safari 14.1 and Chrome 84); grids use grid-gap. */
+    .dialog-header > * + * { margin-left: 12px; }
 
     .dialog-avatar {
       width: 56px;
@@ -152,7 +155,7 @@ export class NodeDetailDialog extends LitElement {
     .quick-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 6px;
+      grid-gap: 6px;
     }
 
     .quick-actions.full { grid-template-columns: 1fr; }
@@ -161,7 +164,6 @@ export class NodeDetailDialog extends LitElement {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 4px;
       padding: 8px 12px;
       border: 1px solid var(--divider-color, #e0e0e0);
       border-radius: 6px;
@@ -172,6 +174,9 @@ export class NodeDetailDialog extends LitElement {
       cursor: pointer;
       transition: all 0.15s;
     }
+
+    /* An icon followed by its text label. */
+    .action-btn > svg { margin-right: 4px; }
 
     .action-btn:hover {
       background: var(--primary-color, #03a9f4);
@@ -210,7 +215,7 @@ export class NodeDetailDialog extends LitElement {
     .info-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 8px;
+      grid-gap: 8px;
     }
 
     .info-item {
@@ -255,7 +260,8 @@ export class NodeDetailDialog extends LitElement {
       margin-bottom: 10px;
     }
 
-    .confirm-actions { display: flex; gap: 6px; }
+    .confirm-actions { display: flex; }
+    .confirm-actions > * + * { margin-left: 6px; }
 
     .confirm-btn {
       padding: 6px 10px;
