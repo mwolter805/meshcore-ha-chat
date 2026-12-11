@@ -2,7 +2,38 @@
 
 All notable changes to **MeshCore Chat for Home Assistant** are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) loosely; entries are most-recent-first.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-11
+
+### Tested with
+
+- **meshcore-ha v3.0.6** on a live installation, with the same one unreleased change as 0.4.0: removing a repeater's neighbor sensors also clears their long-term statistics. Chat has a command to remove stale neighbors that goes through that code, but the panel does not offer it and it was not used in this test. **Remove from discovered list** uses meshcore-ha's own `remove_discovered_contact` action, which was unchanged v3.0.6 there. Older meshcore-ha versions were not checked for this release.
+- **Home Assistant** 2026.12.1, then 2026.12.2 after an update during testing, on a live installation, and 2026.10.4 in tests.
+- **meshcore_py** 2.3.23, then 2.3.24 after the same update.
+- **MeshCore firmware** 1.19.0 on the companion radio. The tracked repeater was updated from 1.16.0 to 1.19.0 during testing.
+- On a real radio:
+  - **Spam filter:** a text rule and **Hide this sender** hiding messages; the eye button showing them dimmed; hidden messages not raising unread counts, not moving the chat up and not found by search; switching a rule off or deleting it bringing the messages back; and the read-only view for a user who is not an administrator. Rules surviving a restart and a deliberately slow rule being paused were also checked there.
+  - **Message time and hop count,** on a phone and a desktop: the default look, **Clock time**, hop counts on received channel messages, no count on direct messages or in their details window, and both settings staying after a reload.
+  - **Remove from discovered list:** the confirm text, **Cancel**, removing one node, no button on Added contacts, and the view for a user who is not an administrator.
+  - **The shorter Devices tab,** on a phone and a desktop: opening and closing rows, open rows remembered after a reload, hiding and unhiding the activity graph, the keyboard, the phone layout and the spacing on all four tabs.
+  - **Firmware 1.19.0 commands** on the companion: `run_cli_command` with `get radio` and `gps`, and the two choices `set_advert_loc_policy` now offers.
+
+Not confirmed on a real radio. These were checked with tests, and the commands also against the MeshCore firmware source:
+
+- the repeater and room server commands added for firmware 1.17.0 to 1.19.0, including `room.post` and the GPS group
+- the `tempradio` and `region put` fixes
+- `set_autoadd_config` and `change_contact_flags` sending 0 with nothing ticked
+- the orange **Update** label on a closed Devices row
+- spam rules on a second radio
+- a direct message with a hop count above 0, and a channel message at 0 hops
+
+### Requirements
+
+These are the same as meshcore-ha v3.0.6 itself requires, plus one package of Chat's own.
+
+- Home Assistant 2025.6.0 or newer.
+- meshcore-ha: checked with v3.0.6. Newer and older versions were not checked for this release.
+- Chat uses two Python packages that meshcore-ha installs: `meshcore` (the meshcore_py library) 2.3.11 or newer, and `pynacl` 1.5.0 or newer. **New:** Chat now also needs `regex` 2024.11.6 or newer, which Home Assistant installs if it is missing.
+- `run_cli_command` needs MeshCore firmware 1.18.0 or newer on the companion, and its `gps` commands need 1.19.0. Most of the new repeater and room server commands say which firmware version they need.
 
 ### Added
 

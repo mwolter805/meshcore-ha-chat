@@ -8,7 +8,7 @@ Works as a **companion** to the [core meshcore integration](https://github.com/m
 
 > **Status:** v0.4 in active development.
 
-## Features (v0.4)
+## Features (v0.5)
 
 - Sidebar chat panel with channels, DMs, and contact list
 - Chat list ordered by latest activity (channels and DMs each newest first) or in a fixed order (Settings → Chat)
@@ -16,9 +16,10 @@ Works as a **companion** to the [core meshcore integration](https://github.com/m
 - Trace / path-discovery dialog with route visualization
 - Per-conversation search
 - Spam filter: hide messages by sender or by a pattern, and bring them back at any time (nothing is deleted)
+- Message times as "time since" or clock time, and optional hop counts (Settings → Chat)
 - Unread counts, delivery status
-- Live device telemetry, neighbor tables, and remote command issue from the same UI
-- Network-wide node discovery view (typically hundreds of nodes)
+- Live device telemetry, neighbor tables, and remote command issue from the same UI, with commands up to MeshCore firmware 1.19.0
+- Network-wide node discovery view (typically hundreds of nodes), with one-node removal from the discovered list
 
 ## Screenshots
 
@@ -117,7 +118,8 @@ For a walkthrough of common tasks (adding contacts, managing channels, issuing c
 ## Requirements
 
 - Home Assistant 2025.6.0 or newer
-- The core [meshcore integration](https://github.com/meshcore-dev/meshcore-ha) installed and configured. MeshCore Chat 0.4.0 was checked with **v3.0.6**; newer and older versions were not checked for this release. The per-channel region scope selector and the "All regions" option rely on the message `scope` argument and the inbound `region_scope` / `flood_scope` fields that landed in the core integration's v2.7.0 (released 2026-05-31). The chat companion also calls the structured query services (`meshcore.get_contacts`, `meshcore.trace`) introduced in 2.6.0; on a core older than 2.6.0 the trace dialog returns a *"service not registered"* error and the contact list falls back to a legacy code path with a one-time warning in the logs.
+- The core [meshcore integration](https://github.com/meshcore-dev/meshcore-ha) installed and configured. MeshCore Chat 0.5.0 was checked with **v3.0.6**; newer and older versions were not checked for this release. The per-channel region scope selector and the "All regions" option rely on the message `scope` argument and the inbound `region_scope` / `flood_scope` fields that landed in the core integration's v2.7.0 (released 2026-05-31). The chat companion also calls the structured query services (`meshcore.get_contacts`, `meshcore.trace`) introduced in 2.6.0; on a core older than 2.6.0 the trace dialog returns a *"service not registered"* error and the contact list falls back to a legacy code path with a one-time warning in the logs.
+- The `regex` Python package 2024.11.6 or newer, for the spam filter. Recent Home Assistant versions already include it; otherwise Home Assistant installs it when Chat starts.
 
 ## Security
 
