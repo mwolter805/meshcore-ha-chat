@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.meshcore_chat import ws_api
 from custom_components.meshcore_chat.const import MESHCORE_DOMAIN
@@ -187,6 +188,34 @@ async def test_parent_error_is_reported(hass: HomeAssistant, radios) -> None:
     conn = await _remove(hass)
     assert conn.results == []
     assert len(conn.errors) == 1
+
+
+@pytest.mark.parametrize("error", [ServiceValidationError, HomeAssistantError])
+async def test_node_gone_before_the_parent_ran_counts_as_removed(hass: HomeAssistant, radios, error) -> None:
+    """A parent that raises on no match, after the node left between Chat's check and the call."""
+
+    async def gone_then_raise(call: ServiceCall) -> None:
+        radios[RADIO_A]._discovered_contacts.pop(KEY)
+        raise error("Discovered contact prefix must identify one contact")
+
+    hass.services.async_register(MESHCORE_DOMAIN, "remove_discovered_contact", gone_then_raise)
+    conn = await _remove(hass)
+    assert conn.errors == []
+    assert conn.results == [(1, {"removed": True})]
+
+
+@pytest.mark.parametrize("error", [ServiceValidationError, HomeAssistantError])
+async def test_parent_validation_error_with_node_still_there_is_reported(
+    hass: HomeAssistant, radios, error
+) -> None:
+    async def refuse(call: ServiceCall) -> None:
+        raise error("refused")
+
+    hass.services.async_register(MESHCORE_DOMAIN, "remove_discovered_contact", refuse)
+    conn = await _remove(hass)
+    assert conn.results == []
+    assert len(conn.errors) == 1
+    assert KEY in radios[RADIO_A]._discovered_contacts
 
 
 async def _client(hass: HomeAssistant, hass_ws_client, *, admin: bool):

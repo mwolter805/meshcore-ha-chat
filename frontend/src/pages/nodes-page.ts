@@ -70,10 +70,15 @@ export class NodesPage extends LitElement {
   // Pending state for in-flight Add/Remove contact actions triggered from
   // the modal. Set when the action is dispatched, cleared by the parent
   // panel's try/finally after the WS call resolves.
-  @state() private _pendingAction: 'add-contact' | 'remove-contact' | 'remove-discovered' | null = null;
+  @state() private _pendingAction: 'add-contact' | 'remove-contact' | null = null;
   // The radio whose list the open node came from. A radio switch while the
   // window is open must not send its removal to the other radio.
   private _selectedNodeEntryId?: string;
+  // In-flight "Remove from discovered list" requests, one entry per radio
+  // and node ("<entry_id>|<public_key>"). The window shows "Removing…" and
+  // the result only for the node and radio a request was made for, so
+  // closing it and opening another node does not carry them over.
+  @state() private _removing: ReadonlySet<string> = new Set();
   @state() private _removeError = '';
 
   // ─── Sort state ─────────────────────────────────────────────────────
@@ -513,7 +518,7 @@ export class NodesPage extends LitElement {
       <meshcore-node-detail-dialog
         .hass=${this.hass}
         .node=${this._selectedNode}
-        .pendingAction=${this._pendingAction}
+        .pendingAction=${this._removingSelected() ? 'remove-discovered' : this._pendingAction}
         .removeError=${this._removeError}
         ?open=${this._nodeDetailDialogOpen}
         @node-detail-closed=${() => { this._nodeDetailDialogOpen = false; }}
@@ -747,24 +752,46 @@ export class NodesPage extends LitElement {
   private async _removeDiscovered() {
     const node = this._selectedNode;
     const entryId = this._selectedNodeEntryId;
-    if (!this.hass || !node?.public_key || !entryId || this._pendingAction) return;
-    this._pendingAction = 'remove-discovered';
+    const publicKey = node?.public_key;
+    if (!this.hass || !publicKey || !entryId) return;
+    const request = `${entryId}|${publicKey}`;
+    if (this._removing.has(request)) return;
+    this._removing = new Set([...this._removing, request]);
     this._removeError = '';
     try {
-      await removeDiscoveredContact(this.hass, node.public_key, entryId);
-      this._nodeDetailDialogOpen = false;
+      await removeDiscoveredContact(this.hass, publicKey, entryId);
+      if (this._isOpenFor(entryId, publicKey)) this._nodeDetailDialogOpen = false;
       await Promise.all([this._loadPage(true), this._loadCounts()]);
       this.dispatchEvent(new CustomEvent('contacts-changed', { bubbles: true, composed: true }));
     } catch (err) {
       const code = (err as { code?: string } | null)?.code;
-      this._removeError = REMOVE_ERRORS[code ?? ''] ?? 'Could not remove the node. Try again.';
+      // Only the window of the node this request was for shows the reason.
+      if (this._isOpenFor(entryId, publicKey)) {
+        this._removeError = REMOVE_ERRORS[code ?? ''] ?? 'Could not remove the node. Try again.';
+      }
       if (code === 'not_found') {
         this._loadPage(true);
         this._loadCounts();
       }
     } finally {
-      this._pendingAction = null;
+      this._removing = new Set([...this._removing].filter((r) => r !== request));
     }
+  }
+
+  /** Whether the open window shows this radio's node. */
+  private _isOpenFor(entryId: string, publicKey: string): boolean {
+    return (
+      this._nodeDetailDialogOpen &&
+      this._selectedNodeEntryId === entryId &&
+      this._selectedNode?.public_key === publicKey
+    );
+  }
+
+  /** Whether a removal is in flight for the node and radio now selected. */
+  private _removingSelected(): boolean {
+    const publicKey = this._selectedNode?.public_key;
+    const entryId = this._selectedNodeEntryId;
+    return !!publicKey && !!entryId && this._removing.has(`${entryId}|${publicKey}`);
   }
 
   private _dispatchNodeAction(action: string) {

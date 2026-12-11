@@ -140,16 +140,19 @@ type Page = HTMLElement & {
   _removeDiscovered: () => Promise<void>;
   _nodeDetailDialogOpen: boolean;
   _removeError: string;
-  _pendingAction: string | null;
 };
 
 async function page(isAdmin: boolean, reply?: Reply): Promise<Page & { hass: ReturnType<typeof makeHass> }> {
-  const el = document.createElement('meshcore-nodes-page') as Page;
+  const el = document.createElement('meshcore-nodes-page') as unknown as Page;
   el.hass = makeHass(isAdmin, reply);
   el.config = { entry_id: 'radio_a' };
   document.body.appendChild(el);
   await el.updateComplete;
   return el as Page & { hass: ReturnType<typeof makeHass> };
+}
+
+function innerDialog(el: HTMLElement): Dialog {
+  return el.shadowRoot!.querySelector('meshcore-node-detail-dialog') as Dialog;
 }
 
 function removeCalls(hass: ReturnType<typeof makeHass>) {
@@ -169,7 +172,8 @@ describe('Nodes tab: removing a discovered node', () => {
       { type: 'meshcore_chat/remove_discovered_contact', entry_id: 'radio_a', public_key: KEY },
     ]);
     expect(el._nodeDetailDialogOpen).toBe(false);
-    expect(el._pendingAction).toBeNull();
+    await el.updateComplete;
+    expect(innerDialog(el).pendingAction).toBeNull();
   });
 
   it('keeps the window open and shows the reason when the server refuses', async () => {
@@ -180,12 +184,35 @@ describe('Nodes tab: removing a discovered node', () => {
     await el._removeDiscovered();
     await el.updateComplete;
     expect(el._nodeDetailDialogOpen).toBe(true);
-    expect(el._pendingAction).toBeNull();
+    expect(innerDialog(el).pendingAction).toBeNull();
     expect(el._removeError).toBe('This node is an added contact. Remove it as a contact instead.');
     const shown = el.shadowRoot
       ?.querySelector('meshcore-node-detail-dialog')
       ?.shadowRoot?.querySelector('[role="alert"]')?.textContent;
     expect(shown).toBe(el._removeError);
+  });
+
+  it('keeps a request and its result on the node it was for when another node is opened', async () => {
+    let refuse!: (reason: unknown) => void;
+    const el = await page(true, () => new Promise((_resolve, reject) => { refuse = reject; }));
+    el._openNodeDetail(node(false));
+    const pending = el._removeDiscovered();
+    await el.updateComplete;
+    expect(innerDialog(el).pendingAction).toBe('remove-discovered');
+
+    // Close the window while it says "Removing…", then open another node.
+    el._nodeDetailDialogOpen = false;
+    const other = { ...node(false), public_key: 'b'.repeat(64), pubkey_prefix: 'bbbbbbbbbbbb', adv_name: 'Other' } as Contact;
+    el._openNodeDetail(other);
+    await el.updateComplete;
+    expect(innerDialog(el).pendingAction).toBeNull();
+
+    refuse({ code: 'command_failed', message: 'late failure' });
+    await pending;
+    await el.updateComplete;
+    expect(el._nodeDetailDialogOpen).toBe(true);
+    expect(el._removeError).toBe('');
+    expect(innerDialog(el).shadowRoot?.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('shows Clear Stale to administrators only', async () => {

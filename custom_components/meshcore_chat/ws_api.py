@@ -881,6 +881,13 @@ async def ws_remove_discovered_contact(hass, connection, msg):
             context=connection.context(msg),
         )
     except Exception as ex:
+        # A parent that raises when its prefix matches nothing can do so
+        # because the node left between the check above and the call (a
+        # cleanup or eviction ran). The node is gone either way, which is
+        # what the user asked for.
+        if coordinator._discovered_contacts.get(full_key) is not record:
+            connection.send_result(msg["id"], {"removed": True})
+            return
         _ws_send_error_safe(
             connection, msg["id"], ex, handler="ws_remove_discovered_contact"
         )
