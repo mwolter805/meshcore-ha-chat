@@ -88,7 +88,7 @@
       "message": "The x flag (verbose mode) is not allowed in a pattern."
     },
     "spam_rule_too_complex": {
-      "message": "The pattern repeats too much to check safely. Use * instead of +, or smaller numbers in { }."
+      "message": "The pattern repeats too much to check safely. Use * instead of +, or a smaller repeat count."
     },
     "spam_rule_total_too_complex": {
       "message": "Together, this radio's rules are too much to check safely. Switch off or simplify another rule first."
