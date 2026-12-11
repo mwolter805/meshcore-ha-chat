@@ -794,7 +794,7 @@ export const REMOTE_COMMANDS: CommandDef[] = [
         options: ['on', 'off'],
       },
     ],
-    responseFormat: 'OK - RX gain mode set, or "Error: unsupported"',
+    responseFormat: 'OK or "Error: unsupported"',
     remoteOnly: true,
   },
   {

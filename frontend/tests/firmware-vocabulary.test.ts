@@ -61,8 +61,9 @@ describe('decodeBitmask', () => {
 describe('decodeEnum', () => {
   it('maps an in-range index to its label', () => {
     expect(decodeEnum(0, ENUMS.LOC_POLICY)).toBe('None');
-    expect(decodeEnum(1, ENUMS.LOC_POLICY)).toBe('Share (Live GPS)');
-    expect(decodeEnum(2, ENUMS.LOC_POLICY)).toBe('Saved Prefs');
+    expect(decodeEnum(1, ENUMS.LOC_POLICY)).toBe('Share position');
+    // A companion has no "prefs" mode: a stored 2 shares the position like 1.
+    expect(decodeEnum(2, ENUMS.LOC_POLICY)).toBe('Share position (2)');
     expect(decodeEnum(0, ENUMS.TELEMETRY_MODE)).toBe('Deny');
     expect(decodeEnum(2, ENUMS.TELEMETRY_MODE)).toBe('Allow All');
   });

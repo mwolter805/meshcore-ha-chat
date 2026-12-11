@@ -142,6 +142,23 @@ describe('local command list', () => {
     expect(flags?.type).toBe('bitmask');
     expect(flags?.bits).toBe(CONTACT_FLAG_BITS);
   });
+
+  it('offers only the location policies a companion has: none and share', () => {
+    // A companion knows only 0 (no position) and 1 (share position); it treats
+    // any other value as 1. The repeater-only "prefs" mode does not exist here.
+    const cmd = byName(LOCAL_COMMANDS, 'set_advert_loc_policy');
+    const policy = cmd?.params?.find((p) => p.name === 'advert_loc_policy');
+    expect(policy?.selectOptions?.map((o) => o.value)).toEqual([0, 1]);
+  });
+
+  it('gives a firmware version wherever run_cli_command names gps as an example', () => {
+    // A companion answers gps commands only from v1.19.0, while run_cli_command
+    // itself needs only v1.18.0.
+    const text = byName(LOCAL_COMMANDS, 'run_cli_command')?.description ?? '';
+    for (const m of text.matchAll(/\bgps\b/g)) {
+      expect(text.slice(m.index, m.index + 20)).toMatch(/^gps[^,;]*\(v1\.19\.0\+\)/);
+    }
+  });
 });
 
 // ── Commands the dialog actually sends ──────────────────────────────────
@@ -261,5 +278,26 @@ describe('command dialog sends', () => {
       { contact: 'a6ec829f', flags: 0x11 },
       'radio-a',
     );
+  });
+
+  it('change_contact_flags with the shown Value 0 when nothing is ticked', async () => {
+    await open(true);
+    await choose('change_contact_flags');
+    await type(0, 'a6ec829f');
+    expect(el.shadowRoot!.textContent).toContain('Value: 0');
+    await el._executeCommand();
+    expect(executeLocal).toHaveBeenCalledWith(
+      el.hass,
+      'change_contact_flags',
+      { contact: 'a6ec829f', flags: 0 },
+      'radio-a',
+    );
+  });
+
+  it('set_autoadd_config with the shown Value 0 when nothing is ticked', async () => {
+    await open(true);
+    await choose('set_autoadd_config');
+    await el._executeCommand();
+    expect(executeLocal).toHaveBeenCalledWith(el.hass, 'set_autoadd_config', { flag: 0 }, 'radio-a');
   });
 });

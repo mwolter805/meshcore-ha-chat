@@ -32,7 +32,7 @@ export const LOCAL_COMMANDS: CommandDef[] = [
     // One free-text entry: a local entry's name must be the library method,
     // so separate structured CLI entries cannot be built for the companion.
     name: 'run_cli_command',
-    description: 'Run a text CLI command on this companion (v1.18.0+), e.g. get radio, set cad on, gps, get tz.offset. Name, radio and TX power changes made here are not shown in Home Assistant until the next device refresh; "set radio" here needs a reboot to apply',
+    description: 'Run a text CLI command on this companion (v1.18.0+), e.g. get radio, set cad on, get tz.offset, gps (v1.19.0+). Name, radio and TX power changes made here are not shown in Home Assistant until the next device refresh; "set radio" here needs a reboot to apply',
     category: 'Device Management',
     dangerous: true,
     dangerMessage: 'This runs any companion CLI command, including radio changes, renaming, reboot and power off.',
@@ -344,12 +344,11 @@ export const LOCAL_COMMANDS: CommandDef[] = [
         name: 'advert_loc_policy',
         label: 'Location Ad Policy',
         type: 'select',
-        description: 'How this node shares its location in adverts',
+        description: 'Whether this companion puts its position (from GPS or set by hand) in its adverts',
         required: true,
         selectOptions: [
           { label: 'None (0)', value: 0 },
-          { label: 'Share — Live GPS (1)', value: 1 },
-          { label: 'Saved Prefs (2)', value: 2 },
+          { label: 'Share position (1)', value: 1 },
         ],
       },
     ],

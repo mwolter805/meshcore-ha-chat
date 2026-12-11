@@ -34,11 +34,14 @@ export const num = (v: unknown): number | undefined => {
  * firmware update that adds a new index is visible rather than blank.
  */
 export const ENUMS = {
-  // Advert location policy. Defines: src/helpers/CommonCLI.h:13-15
-  // (ADVERT_LOC_NONE=0, ADVERT_LOC_SHARE=1, ADVERT_LOC_PREFS=2).
-  // Semantics: src/helpers/CommonCLI.cpp:198-206 — SHARE advertises the live
-  // sensor GPS fix, PREFS advertises the saved preference coordinates.
-  LOC_POLICY: ['None', 'Share (Live GPS)', 'Saved Prefs'] as string[],
+  // Companion advert location policy, as reported in SELF_INFO
+  // (examples/companion_radio/MyMesh.cpp:1089). Defines:
+  // src/helpers/CompanionNodePrefs.h:12-13 (ADVERT_LOC_NONE=0,
+  // ADVERT_LOC_SHARE=1). The companion stores any value it is sent
+  // (MyMesh.cpp:1487) and adverts its position for anything but NONE
+  // (MyMesh.cpp:1290), so a stored 2 behaves as SHARE. The repeater-only
+  // PREFS mode (src/helpers/CommonCLI.h) does not apply here. (v1.19.0)
+  LOC_POLICY: ['None', 'Share position', 'Share position (2)'] as string[],
 
   // Path-hash width selector. A wire value of N selects an (N+1)-byte path
   // hash: examples/companion_radio/MyMesh.cpp:487 (sendFlood(..., path_hash_mode + 1));

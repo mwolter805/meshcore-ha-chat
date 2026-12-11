@@ -543,10 +543,12 @@ export class CommandDialog extends LitElement {
     this._selectedCommand = commands.find((c) => c.name === name) || null;
     // Seed declared defaults so a param the user never interacts with (e.g. an
     // unchecked boolean whose intended state is its default) still submits its
-    // value, rather than being omitted from the args dict.
+    // value, rather than being omitted from the args dict. A checklist with no
+    // default shows "Value: 0", so it also submits 0 when nothing is ticked.
     const seeded: Record<string, unknown> = {};
     for (const p of this._selectedCommand?.params ?? []) {
       if (p.default !== undefined) seeded[p.name] = p.default;
+      else if (p.type === 'bitmask') seeded[p.name] = 0;
     }
     this._paramValues = seeded;
     this._response = null;
