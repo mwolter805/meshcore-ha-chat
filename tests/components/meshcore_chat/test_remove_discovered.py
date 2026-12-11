@@ -205,6 +205,24 @@ async def test_node_gone_before_the_parent_ran_counts_as_removed(hass: HomeAssis
 
 
 @pytest.mark.parametrize("error", [ServiceValidationError, HomeAssistantError])
+async def test_parent_error_after_a_new_advert_replaced_the_record_is_reported(
+    hass: HomeAssistant, radios, error
+) -> None:
+    """A fresh advert put a new record under the key, then the parent refused."""
+
+    async def replaced_then_raise(call: ServiceCall) -> None:
+        discovered = radios[RADIO_A]._discovered_contacts
+        discovered[KEY] = dict(discovered[KEY])
+        raise error("refused")
+
+    hass.services.async_register(MESHCORE_DOMAIN, "remove_discovered_contact", replaced_then_raise)
+    conn = await _remove(hass)
+    assert conn.results == []
+    assert len(conn.errors) == 1
+    assert KEY in radios[RADIO_A]._discovered_contacts
+
+
+@pytest.mark.parametrize("error", [ServiceValidationError, HomeAssistantError])
 async def test_parent_validation_error_with_node_still_there_is_reported(
     hass: HomeAssistant, radios, error
 ) -> None:

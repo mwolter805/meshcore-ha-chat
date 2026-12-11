@@ -884,8 +884,10 @@ async def ws_remove_discovered_contact(hass, connection, msg):
         # A parent that raises when its prefix matches nothing can do so
         # because the node left between the check above and the call (a
         # cleanup or eviction ran). The node is gone either way, which is
-        # what the user asked for.
-        if coordinator._discovered_contacts.get(full_key) is not record:
+        # what the user asked for. Only a key that is gone altogether counts:
+        # a new record under it means the node was heard again and the
+        # parent refused for some other reason, so the node is still listed.
+        if full_key not in coordinator._discovered_contacts:
             connection.send_result(msg["id"], {"removed": True})
             return
         _ws_send_error_safe(
