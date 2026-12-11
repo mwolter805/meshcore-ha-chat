@@ -13,7 +13,7 @@ If you're brand new to MeshCore itself, [meshcore.io](https://meshcore.io) is th
 The panel lives in the HA sidebar under **MeshCore Chat**. It opens to the **Chat** tab; three more tabs sit along the top header: **Devices**, **Nodes**, **Settings**.
 
 - **Chat** — channels, DMs, message history, cross-conversation search, and per-message route popups (click any message bubble for Copy / Reply, plus the route metadata: hop sequence, SNR, RSSI, and exact receive timestamp).
-- **Devices** — per-device sensor cards for every managed repeater and client, plus action buttons (Flood Advert, Sync Clock, Req Telemetry, Req Status, Issue Command, Reboot).
+- **Devices** — one short row for every managed repeater and client. Open a row to see its sensor card and the **Flood Advert** and **Sync Clock** buttons. The gear menu holds **Issue Command**, **Reboot Device** and, on repeaters, **Start OTA Update**.
 - **Nodes** — full network discovery view. Every node the companion has heard, filterable by Added vs Discovered and by node type.
 - **Settings** — your companion's profile, radio configuration, location source, identity, and a local Issue Command launcher. The companion card shows the same rich sensor tiles managed devices get (battery, signal, radio activity, message counts) plus a diagnostics table — but only once you enable **Self Diagnostics** in the upstream meshcore integration's options (it's off by default; the tiles self-hide until then). Those entities are created by the upstream integration; the chat panel only renders them. The **Chat** card at the bottom sets the chat order: **Latest activity** (the default) lists channels, then direct messages, each with the newest messages first, and **Fixed order** keeps the order the radio gives. The same card has **Message time**: **Time since** (the default, such as "2h") or **Clock time** (the hour and minute today, and the date too for older messages). It also has **Show hop count**, off by default, which adds the fewest hops a received message took, such as "2 hops", to the line under it. A direct message shows its count only when it is above 0. Each browser and the phone app keep their own choices.
 
@@ -35,7 +35,7 @@ The actions below are restricted to users with **administrator** rights on your 
 | Settings → device profile | Rename the companion · change location source |
 | Settings → Key Management | Regenerate identity · Import identity |
 | Companion → Issue Command | Send any command to the local companion |
-| Devices tab → Issue Command | Send any command to a managed remote device |
+| Devices tab → gear menu → Issue Command | Send any command to a managed remote device |
 | Manage → Contacts | Add / Remove · Clear Discovered |
 | Nodes tab and its node details window | Add Contact · Remove Contact · Remove from discovered list · Clear Stale (these buttons are hidden from other users) |
 | Settings → Spam filter, and a message's **Hide this sender** | Add, switch off, switch on or delete spam rules |
