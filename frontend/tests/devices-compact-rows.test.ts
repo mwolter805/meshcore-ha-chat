@@ -211,8 +211,14 @@ describe('Compact device rows', () => {
 
   it('ignore a damaged stored value', async () => {
     localStorage.setItem(OPEN_KEY, '{"x": "yes", ');
-    const el = await mount(two());
-    expect($$(el, '.device-body')).toHaveLength(0);
+    let el = await mount(two());
+    expect($$(el, '.row-toggle[aria-expanded="false"]')).toHaveLength(2);
+    el.remove();
+    // Well-formed JSON with the wrong value types is ignored key by key.
+    localStorage.setItem(OPEN_KEY, JSON.stringify({ [RPT_KEY]: 'yes', [CLI_KEY]: true }));
+    el = await mount(two());
+    expect(toggle(section(el, 'Hill Repeater')).getAttribute('aria-expanded')).toBe('false');
+    expect(toggle(section(el, 'Car Client')).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('put the gear on the row on a wide screen', async () => {
