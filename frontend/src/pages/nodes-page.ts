@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Contact, Channel, HomeAssistant, PanelConfig } from '../types';
 import {
-  getContactsPaginated, getNodeCounts, clearDiscoveredContacts,
+  getContactsPaginated, getNodeCounts, clearDiscoveredContacts, removeDiscoveredContact,
 } from '../api';
 import type {
   PrimaryCategory, TypeCounts, NodeCounts,
@@ -30,6 +30,15 @@ const TYPE_LABELS: Record<NodeType, string> = {
   repeaters: 'Repeaters',
   room_servers: 'Room Servers',
   sensors: 'Sensors',
+};
+
+// Plain reasons for a failed "Remove from discovered list", by error code.
+const REMOVE_ERRORS: Record<string, string> = {
+  not_found: 'This node is no longer in the discovered list.',
+  is_added: 'This node is an added contact. Remove it as a contact instead.',
+  unauthorized: 'Only administrators can remove nodes.',
+  service_unavailable: 'The MeshCore integration cannot remove discovered nodes. Update it and try again.',
+  command_failed: 'The MeshCore integration did not remove the node. Try again.',
 };
 
 @customElement('meshcore-nodes-page')
@@ -61,7 +70,11 @@ export class NodesPage extends LitElement {
   // Pending state for in-flight Add/Remove contact actions triggered from
   // the modal. Set when the action is dispatched, cleared by the parent
   // panel's try/finally after the WS call resolves.
-  @state() private _pendingAction: 'add-contact' | 'remove-contact' | null = null;
+  @state() private _pendingAction: 'add-contact' | 'remove-contact' | 'remove-discovered' | null = null;
+  // The radio whose list the open node came from. A radio switch while the
+  // window is open must not send its removal to the other radio.
+  private _selectedNodeEntryId?: string;
+  @state() private _removeError = '';
 
   // ─── Sort state ─────────────────────────────────────────────────────
   @state() private _sortBy: 'last_heard' | 'name' | 'prefix' = 'last_heard';
@@ -476,11 +489,13 @@ export class NodesPage extends LitElement {
               <option value="name">Name</option>
               <option value="prefix">Pub Prefix</option>
             </select>
-            <button class="clear-btn"
-              @click=${() => this._clearStaleContacts()}
-              title="Remove discovered contacts older than the configured threshold">
-              Clear Stale
-            </button>
+            ${this.hass?.user?.is_admin === true ? html`
+              <button class="clear-btn"
+                @click=${() => this._clearStaleContacts()}
+                title="Remove discovered contacts older than the configured threshold">
+                Clear Stale
+              </button>
+            ` : nothing}
             <button class="sync-btn"
               @click=${() => this._syncAll()}>
               ⟳ Sync
@@ -499,12 +514,14 @@ export class NodesPage extends LitElement {
         .hass=${this.hass}
         .node=${this._selectedNode}
         .pendingAction=${this._pendingAction}
+        .removeError=${this._removeError}
         ?open=${this._nodeDetailDialogOpen}
         @node-detail-closed=${() => { this._nodeDetailDialogOpen = false; }}
         @node-message=${() => this._dispatchNodeAction('message')}
         @node-trace=${() => this._dispatchNodeAction('trace')}
         @node-add-contact=${() => this._dispatchNodeAction('add-contact')}
-        @node-remove-contact=${() => this._dispatchNodeAction('remove-contact')}>
+        @node-remove-contact=${() => this._dispatchNodeAction('remove-contact')}
+        @node-remove-discovered=${() => this._removeDiscovered()}>
       </meshcore-node-detail-dialog>
 
     `;
@@ -717,7 +734,37 @@ export class NodesPage extends LitElement {
 
   private _openNodeDetail(node: Contact) {
     this._selectedNode = node;
+    this._selectedNodeEntryId = this.config?.entry_id;
+    this._removeError = '';
     this._nodeDetailDialogOpen = true;
+  }
+
+  /**
+   * Remove the open node from the discovered list of the radio it was
+   * listed under. The window stays open showing "Removing…"; it closes
+   * when the node is gone, or shows the reason when it is not.
+   */
+  private async _removeDiscovered() {
+    const node = this._selectedNode;
+    const entryId = this._selectedNodeEntryId;
+    if (!this.hass || !node?.public_key || !entryId || this._pendingAction) return;
+    this._pendingAction = 'remove-discovered';
+    this._removeError = '';
+    try {
+      await removeDiscoveredContact(this.hass, node.public_key, entryId);
+      this._nodeDetailDialogOpen = false;
+      await Promise.all([this._loadPage(true), this._loadCounts()]);
+      this.dispatchEvent(new CustomEvent('contacts-changed', { bubbles: true, composed: true }));
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      this._removeError = REMOVE_ERRORS[code ?? ''] ?? 'Could not remove the node. Try again.';
+      if (code === 'not_found') {
+        this._loadPage(true);
+        this._loadCounts();
+      }
+    } finally {
+      this._pendingAction = null;
+    }
   }
 
   private _dispatchNodeAction(action: string) {

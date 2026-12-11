@@ -37,6 +37,7 @@ The actions below are restricted to users with **administrator** rights on your 
 | Companion → Issue Command | Send any command to the local companion |
 | Devices tab → Issue Command | Send any command to a managed remote device |
 | Manage → Contacts | Add / Remove · Clear Discovered |
+| Nodes tab and its node details window | Add Contact · Remove Contact · Remove from discovered list · Clear Stale (these buttons are hidden from other users) |
 | Settings → Spam filter, and a message's **Hide this sender** | Add, switch off, switch on or delete spam rules |
 | Manage → Channels | Add / Edit / Remove (incl. channel-key changes) |
 | Devices → neighbor table | Remove neighbor |
@@ -66,6 +67,16 @@ The Discovered → Added flip happens on the device, not just in HA. Other peers
 To go the other way, click **Remove** on an Added contact's row in the same dialog. The contact comes off the device's contact list immediately, but **the conversation tile and its message history stay in the Chat sidebar until the upstream `meshcore` integration is restarted** — that's because the underlying `binary_sensor.meshcore_<name>_messages` entity isn't auto-deleted on contact removal. Restart the integration (Settings → Devices & Services → MeshCore → ⋮ → Reload) to clear the stale tile. The contact stays Discovered as long as the companion keeps hearing it; if it falls quiet for long enough you can clear it from the **Nodes** tab via **Clear Stale**.
 
 The same flow is available from the **Nodes** tab: click any Discovered node tile, then **Add Contact** in the detail dialog.
+
+### Removing one discovered node
+
+Your radio hears nodes from far away, and they fill the Discovered list. You can take one of them off the list:
+
+1. Open the **Nodes** tab and click the node.
+2. At the bottom of the window, click **Remove from discovered list**.
+3. Click **Yes, remove**.
+
+The node leaves the list of the radio you have selected at the top. It comes back if your radio hears it again. Your radio's own contact list is not changed. Only administrators see this button, and it is not shown for Added contacts. To clear many old nodes at once, use **Clear Stale** on the Nodes tab.
 
 ### Adding / removing channels
 

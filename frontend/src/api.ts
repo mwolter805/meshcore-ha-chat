@@ -958,6 +958,23 @@ export async function clearDiscoveredContacts(
   }
 }
 
+/**
+ * Remove one node from one radio's discovered list. Administrators only.
+ * Rejects with the server's error (its `code` says why) instead of
+ * swallowing it, so the caller can show the reason.
+ */
+export async function removeDiscoveredContact(
+  hass: HomeAssistant,
+  publicKey: string,
+  entryId: string,
+): Promise<{ removed: boolean }> {
+  return hass.callWS<{ removed: boolean }>({
+    type: 'meshcore_chat/remove_discovered_contact',
+    entry_id: entryId,
+    public_key: publicKey,
+  });
+}
+
 export async function getNodeCounts(
   hass: HomeAssistant,
   entryId?: string,

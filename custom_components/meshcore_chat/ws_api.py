@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import time
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -483,6 +484,7 @@ def async_register_ws_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_get_contacts_paginated)
     websocket_api.async_register_command(hass, ws_get_node_counts)
     websocket_api.async_register_command(hass, ws_clear_discovered_contacts)
+    websocket_api.async_register_command(hass, ws_remove_discovered_contact)
 
     # Message store commands
     websocket_api.async_register_command(hass, ws_get_stored_messages)
@@ -743,13 +745,21 @@ async def ws_clear_discovered_contacts(
     if days_threshold is not None:
         removed = await coordinator._cleanup_stale_discovered_contacts(days_threshold)
     else:
-        # Clear all discovered contacts
+        # Clear all discovered contacts except those that are also added
+        # contacts: an added contact can keep its discovered record, and it
+        # shares its binary_sensor with it, so removing it here would take
+        # the added contact's sensor away.
         from homeassistant.helpers import entity_registry as er
         entity_registry = er.async_get(hass)
-        removed = len(coordinator._discovered_contacts)
         entry_id = coordinator.config_entry.entry_id
+        to_remove = [
+            public_key
+            for public_key in list(coordinator._discovered_contacts.keys())
+            if not _is_added_contact(coordinator, public_key)
+        ]
+        removed = len(to_remove)
 
-        for public_key in list(coordinator._discovered_contacts.keys()):
+        for public_key in to_remove:
             pubkey_prefix = public_key[:12]
             # The tracked set holds the FULL public key, and the integration
             # registers each contact binary_sensor with unique_id
@@ -762,8 +772,8 @@ async def ws_clear_discovered_contacts(
             )
             if entity_id:
                 entity_registry.async_remove(entity_id)
+            del coordinator._discovered_contacts[public_key]
 
-        coordinator._discovered_contacts.clear()
         invalidate = getattr(coordinator, "invalidate_contacts", None)
         if callable(invalidate):
             invalidate()
@@ -778,6 +788,112 @@ async def ws_clear_discovered_contacts(
         coordinator.async_set_updated_data(updated_data)
 
     connection.send_result(msg["id"], {"removed": removed})
+
+
+def _is_added_contact(coordinator, public_key: str) -> bool:
+    """Whether ``public_key`` is an added contact of this radio.
+
+    Checks both places the parent keeps added contacts: the coordinator's
+    ``_contacts`` (keyed by the first 12 characters of the key) and the
+    radio's own contact table on ``api.contacts`` (keyed by the full key;
+    a read-only mapping, not a dict, in meshcore-ha 3.x). A discovered
+    record can outlive the add, so being in the discovered list says
+    nothing about this.
+    """
+    key = public_key.lower()
+    contacts = getattr(coordinator, "_contacts", None)
+    if isinstance(contacts, Mapping):
+        if key[:12] in {str(k).lower() for k in contacts}:
+            return True
+        for contact in contacts.values():
+            if isinstance(contact, Mapping) and str(contact.get("public_key") or "").lower() == key:
+                return True
+    api_contacts = getattr(getattr(coordinator, "api", None), "contacts", None)
+    if isinstance(api_contacts, Mapping):
+        for full_key, contact in api_contacts.items():
+            if str(full_key).lower() == key:
+                return True
+            if isinstance(contact, Mapping) and str(contact.get("public_key") or "").lower() == key:
+                return True
+    return False
+
+
+# ─── meshcore_chat/remove_discovered_contact ────────────────────────
+# Removes one node from one radio's discovered list through the parent's
+# own remove_discovered_contact action. Administrators only.
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "meshcore_chat/remove_discovered_contact",
+        vol.Required("entry_id"): str,
+        vol.Required("public_key"): vol.All(str, vol.Match(r"^[0-9a-fA-F]{64}$")),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_remove_discovered_contact(hass, connection, msg):
+    """Remove one discovered node from the discovered list of one radio.
+
+    The parent's action logs and returns normally when its prefix matches
+    no contact or several, and it does not check for added contacts. So
+    this sends the full key, refuses an added contact before the call, and
+    checks afterwards that the record it saw is gone. A different record
+    under the same key means the node was removed and heard again at once,
+    which counts as removed.
+    """
+    entry_id = msg["entry_id"]
+    coordinator = _get_coordinator(hass, entry_id)
+    if not coordinator:
+        connection.send_error(msg["id"], "not_found", "No active MeshCore coordinator")
+        return
+    if not hass.services.has_service(MESHCORE_DOMAIN, "remove_discovered_contact"):
+        connection.send_error(
+            msg["id"],
+            "service_unavailable",
+            "The MeshCore integration has no remove_discovered_contact action",
+        )
+        return
+
+    wanted = msg["public_key"].lower()
+    if _is_added_contact(coordinator, wanted):
+        connection.send_error(
+            msg["id"], "is_added", "This node is an added contact, not a discovered one"
+        )
+        return
+
+    discovered = coordinator._discovered_contacts
+    matches = [key for key in list(discovered) if str(key).lower() == wanted]
+    if len(matches) != 1:
+        connection.send_error(
+            msg["id"], "not_found", "This node is not in the discovered list"
+        )
+        return
+    full_key = matches[0]
+    record = discovered[full_key]
+
+    try:
+        await hass.services.async_call(
+            MESHCORE_DOMAIN,
+            "remove_discovered_contact",
+            {"entry_id": entry_id, "pubkey_prefix": full_key},
+            blocking=True,
+            context=connection.context(msg),
+        )
+    except Exception as ex:
+        _ws_send_error_safe(
+            connection, msg["id"], ex, handler="ws_remove_discovered_contact"
+        )
+        return
+
+    if coordinator._discovered_contacts.get(full_key) is record:
+        connection.send_error(
+            msg["id"],
+            "command_failed",
+            "The MeshCore integration did not remove the node",
+        )
+        return
+    connection.send_result(msg["id"], {"removed": True})
 
 
 # ─── meshcore/get_channels ──────────────────────────────────────────

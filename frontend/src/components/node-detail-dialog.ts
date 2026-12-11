@@ -11,10 +11,12 @@ export class NodeDetailDialog extends LitElement {
   // Parent-owned pending state; when set, the matching action button is
   // disabled and its label swaps to "Adding…" / "Removing…" so the user
   // gets feedback during the WS round-trip + coordinator refresh.
-  @property({ type: String }) pendingAction: 'add-contact' | 'remove-contact' | null = null;
+  @property({ type: String }) pendingAction: 'add-contact' | 'remove-contact' | 'remove-discovered' | null = null;
+  // Why the last "Remove from discovered list" failed; shown in its row.
+  @property({ type: String }) removeError = '';
 
   @state() private _confirming = false;
-  @state() private _confirmAction: 'remove-contact' | null = null;
+  @state() private _confirmAction: 'remove-contact' | 'remove-discovered' | null = null;
 
   constructor() {
     super();
@@ -267,6 +269,19 @@ export class NodeDetailDialog extends LitElement {
     .confirm-btn.yes { background: var(--error-color, #db4437); color: #fff; }
     .confirm-btn.no { background: var(--divider-color, #e0e0e0); color: var(--primary-text-color); }
 
+    .remove-row {
+      border-top: 1px solid var(--divider-color, #e0e0e0);
+      padding-top: 12px;
+    }
+
+    .remove-row .action-btn { width: 100%; }
+
+    .remove-error {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--error-color, #db4437);
+    }
+
   `;
 
   render() {
@@ -280,6 +295,13 @@ export class NodeDetailDialog extends LitElement {
 
     const name = isContact ? (this.node as Contact).adv_name : (this.node as ManagedDevice).name;
     const prefix = isContact ? (this.node as Contact).pubkey_prefix : (this.node as ManagedDevice).pubkey_prefix;
+    // Add, remove and clear commands are administrator-only on the server,
+    // so their controls are shown to administrators only.
+    const isAdmin = this.hass?.user?.is_admin === true;
+    const isAdded = isContact && !!(this.node as Contact).added_to_node;
+    const hasQuickActions =
+      (isAdded && (isClient || isRoomServer)) || (!!prefix && !isClient) || (isContact && isAdmin);
+    const showRemoveDiscovered = isContact && !isAdded && isAdmin;
 
     let avatarSvg = html`<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>`;
     let typeLabel = 'Contact';
@@ -313,17 +335,22 @@ export class NodeDetailDialog extends LitElement {
                   <div class="confirm-section">
                     <div class="confirm-text">
                       ${this._confirmAction === 'remove-contact' ? 'Remove this as an Added Contact?' : ''}
+                      ${this._confirmAction === 'remove-discovered' ? 'Remove from the discovered list?' : ''}
                     </div>
                     ${this._confirmAction === 'remove-contact' ? html`
                       <div class="confirm-description">Removing the contact will make it a Discovered Contact.</div>
                     ` : html``}
+                    ${this._confirmAction === 'remove-discovered' ? html`
+                      <div class="confirm-description">It comes back if your radio hears it again. Your radio's contact list is not changed.</div>
+                    ` : html``}
                     <div class="confirm-actions">
-                      <button class="confirm-btn yes" @click=${() => this._confirmAction_exec()}>Yes</button>
+                      <button class="confirm-btn yes" @click=${() => this._confirmAction_exec()}>${this._confirmAction === 'remove-discovered' ? 'Yes, remove' : 'Yes'}</button>
                       <button class="confirm-btn no" @click=${() => { this._confirming = false; this._confirmAction = null; }}>Cancel</button>
                     </div>
                   </div>
                 `
               : html`
+                  ${hasQuickActions ? html`
                   <div class="section">
                     <div class="section-header">Quick Actions</div>
                     <div class="quick-actions ${isContact ? '' : 'full'}">
@@ -333,7 +360,7 @@ export class NodeDetailDialog extends LitElement {
                       ${prefix && !isClient ? html`
                         <button class="action-btn" @click=${() => this._dispatchEvent('trace')}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M2 12a2 2 0 104 0 2 2 0 10-4 0zM10 12a2 2 0 104 0 2 2 0 10-4 0zM18 12a2 2 0 104 0 2 2 0 10-4 0zM7 10l3 2-3 2zM15 10l3 2-3 2z"/></svg>Trace</button>
                       ` : html``}
-                      ${isContact && (this.node as Contact).added_to_node
+                      ${!isAdmin ? html`` : isContact && (this.node as Contact).added_to_node
                         ? html`<button class="action-btn warning"
                             ?disabled=${this.pendingAction === 'remove-contact'}
                             @click=${() => { this._confirming = true; this._confirmAction = 'remove-contact'; }}>${this.pendingAction === 'remove-contact' ? 'Removing…' : 'Remove Contact'}</button>`
@@ -345,6 +372,7 @@ export class NodeDetailDialog extends LitElement {
                         : html``}
                     </div>
                   </div>
+                  ` : html``}
 
                   <div class="section">
                     <div class="section-header">Information</div>
@@ -409,6 +437,14 @@ export class NodeDetailDialog extends LitElement {
                         </div>
                       ` : html``}
 
+                  ${showRemoveDiscovered ? html`
+                    <div class="section remove-row">
+                      <button class="action-btn danger"
+                        ?disabled=${this.pendingAction === 'remove-discovered'}
+                        @click=${() => { this._confirming = true; this._confirmAction = 'remove-discovered'; }}>${this.pendingAction === 'remove-discovered' ? 'Removing…' : 'Remove from discovered list'}</button>
+                      ${this.removeError ? html`<div class="remove-error" role="alert">${this.removeError}</div>` : html``}
+                    </div>
+                  ` : html``}
                 `}
           </div>
         </div>
@@ -439,8 +475,16 @@ export class NodeDetailDialog extends LitElement {
   }
 
   private _confirmAction_exec() {
-    if (this._confirmAction) {
-      this._dispatchEvent(this._confirmAction);
+    const action = this._confirmAction;
+    if (action) {
+      this._dispatchEvent(action);
+    }
+    if (action === 'remove-discovered') {
+      // Stay open showing "Removing…"; the page closes the window when the
+      // node is gone, or puts the reason in the row when it is not.
+      this._confirming = false;
+      this._confirmAction = null;
+      return;
     }
     this._close();
   }
