@@ -47,10 +47,10 @@ export class NodeCard extends LitElement {
       font-weight: 600; font-size: 20px; flex-shrink: 0;
     }
 
-    .node-avatar.repeater { background: #ff9800; }
-    .node-avatar.room-server { background: #9c27b0; }
-    .node-avatar.sensor { background: #607d8b; }
-    .node-avatar.client { background: #4caf50; }
+    .node-avatar.repeater { background: var(--repeater-color-bg); }
+    .node-avatar.room-server { background: var(--room-server-color-bg); }
+    .node-avatar.sensor { background: var(--sensor-color-bg); }
+    .node-avatar.client { background: var(--client-color-bg); }
 
     .node-info { flex: 1; overflow: hidden; }
 
@@ -71,10 +71,10 @@ export class NodeCard extends LitElement {
       margin-top: 4px; display: inline-block;
     }
 
-    .node-type-label.repeater { background: #ff9800; }
-    .node-type-label.room-server { background: #9c27b0; }
-    .node-type-label.sensor { background: #607d8b; }
-    .node-type-label.client { background: #4caf50; }
+    .node-type-label.repeater { background: var(--repeater-color-bg); }
+    .node-type-label.room-server { background: var(--room-server-color-bg); }
+    .node-type-label.sensor { background: var(--sensor-color-bg); }
+    .node-type-label.client { background: var(--client-color-bg); }
 
     .node-meta {
       display: flex; margin-top: 8px; padding-top: 8px;

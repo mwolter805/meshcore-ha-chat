@@ -7,6 +7,23 @@ import './channel-dialog';
 
 type ManageTab = 'contacts' | 'channels';
 
+type NodeType = 'client' | 'repeater' | 'room_server' | 'sensor';
+const NODE_TYPE_MAP: Record<number, NodeType> = {
+  1: 'client',
+  2: 'repeater',
+  3: 'room_server',
+  4: 'sensor',
+};
+interface CategoryBucket {
+  total: number;
+  byType: Record<number, number>;
+}
+interface ContactTypeTotals {
+  all: CategoryBucket;
+  added: CategoryBucket;
+  discovered: CategoryBucket;
+}
+
 /**
  * Unified contact and channel management dialog.
  *
@@ -52,7 +69,7 @@ export class ManageDialog extends LitElement {
   @state() private _channels: Channel[] = [];
   @state() private _searchQuery = '';
   @state() private _categoryFilter: 'all' | 'added' | 'discovered' = 'all';
-  @state() private _typeFilter: 'all' | 'clients' | 'repeaters' = 'all';
+  @state() private _typeFilter: number | null = null;
   @state() private _loading = false;
   @state() private _actionInProgress: string | null = null;
   @state() private _confirmingRemoveContact: string | null = null;
@@ -60,6 +77,11 @@ export class ManageDialog extends LitElement {
   @state() private _channelDialogOpen = false;
   @state() private _editingChannel: Channel | null = null;
   @state() private _maxChannels = 4;
+  @state() private _typeTotals: ContactTypeTotals = {
+    all: {total: 0, byType: {}},
+    added: {total: 0, byType: {}},
+    discovered: {total: 0, byType: {}}
+  };
 
   static styles = css`
     :host {
@@ -205,22 +227,56 @@ export class ManageDialog extends LitElement {
       border-radius: 12px;
       background: transparent;
       color: var(--secondary-text-color, #727272);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 500;
       cursor: pointer;
       transition: all 0.15s;
       white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
     }
 
+    .filter-chip.client { border-left: 2px solid rgba(var(--rgb-client-color), 0.5); }
+    .filter-chip.repeater { border-left: 2px solid rgba(var(--rgb-repeater-color), 0.5); }
+    .filter-chip.room_server { border-left: 2px solid rgba(var(--rgb-room-server-color), 0.5); }
+    .filter-chip.sensor { border-left: 2px solid rgba(var(--rgb-sensor-color), 0.5); }
+
     .filter-chip:hover {
-      border-color: var(--primary-color, #03a9f4);
-      color: var(--primary-color, #03a9f4);
+      color: var(--primary-text-color, #fff);
     }
 
     .filter-chip.active {
-      background: var(--primary-color, #03a9f4);
-      border-color: var(--primary-color, #03a9f4);
-      color: #fff;
+      border-left-width: 1px;
+      background: rgba(var(--rgb-primary-color), 0.15);
+      color: var(--primary-color);
+      border-color: rgba(var(--rgb-primary-color), 0.5);
+    }
+
+    .filter-chip.active.client {
+      background: var(--client-color-bg);
+      color: var(--client-color);
+      border-color: rgba(var(--rgb-client-color), 0.5);
+    }
+    .filter-chip.active.repeater {
+      background: var(--repeater-color-bg);
+      color: var(--repeater-color);
+      border-color: rgba(var(--rgb-repeater-color), 0.5);
+    }
+    .filter-chip.active.room_server {
+      background: var(--room-server-color-bg);
+      color: var(--room-server-color);
+      border-color: rgba(var(--rgb-room-server-color), 0.5);
+    }
+    .filter-chip.active.sensor {
+      background: var(--sensor-color-bg);
+      color: var(--sensor-color);
+      border-color: rgba(var(--rgb-sensor-color), 0.5);
+    }
+
+    .filter-chip .count {
+      margin-left: 4px;
+      opacity: 0.8;
+      font-size: 11px;
     }
 
     /* Search */
@@ -299,6 +355,11 @@ export class ManageDialog extends LitElement {
       font-size: 14px;
       flex-shrink: 0;
     }
+
+    .contact-avatar.client { background: var(--client-color-bg); color: var(--client-color); }
+    .contact-avatar.repeater { background: var(--repeater-color-bg); color: var(--repeater-color); }
+    .contact-avatar.room_server { background: var(--room-server-color-bg); color: var(--room-server-color); }
+    .contact-avatar.sensor { background: var(--sensor-color-bg); color: var(--sensor-color); }
 
     .contact-info {
       flex: 1;
@@ -594,22 +655,37 @@ export class ManageDialog extends LitElement {
                     (c) => html`
                       <button
                         class="filter-chip ${this._categoryFilter === c ? 'active' : ''}"
-                        @click=${() => { this._categoryFilter = c; }}
+                        @click=${() => {
+                          this._categoryFilter = c;
+                          // Also reset the _typeFilter if it would be empty.
+                          if (
+                            this._typeFilter !== null &&
+                            !(this._typeTotals[c].byType[this._typeFilter] ?? 0)
+                          ) {
+                            this._typeFilter = null;
+                          }
+                        }}
                       >
                         ${c === 'all' ? 'All' : c === 'added' ? 'Added' : 'Discovered'}
+                        <span class='count'> (${this._typeTotals[c].total}) </span>
                       </button>
                     `,
                   )}
                 </div>
+              </div>
+              <div class="filter-bar">
                 <span class="filter-bar-label">Type</span>
                 <div class="filter-bar-group">
-                  ${(['all', 'clients', 'repeaters'] as const).map(
+                  ${([...Object.keys(this._typeTotals[this._categoryFilter].byType).map(Number)]).map(
                     (t) => html`
                       <button
-                        class="filter-chip ${this._typeFilter === t ? 'active' : ''}"
-                        @click=${() => { this._typeFilter = t; }}
+                        class="filter-chip ${NODE_TYPE_MAP[t]} ${this._typeFilter === t ? 'active' : ''}"
+                        @click=${() => { this._typeFilter = this._typeFilter === t ? null : t; }}
                       >
-                        ${t === 'all' ? 'All' : t === 'clients' ? 'Clients' : 'Repeaters'}
+                        ${NODE_TYPE_MAP[t].replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}s
+                        <span class='count'>
+                            (${this._typeTotals[this._categoryFilter].byType[t]})
+                        </span>
                       </button>
                     `,
                   )}
@@ -669,7 +745,7 @@ export class ManageDialog extends LitElement {
       const isFiltered =
         !!this._searchQuery
         || this._categoryFilter !== 'all'
-        || this._typeFilter !== 'all';
+        || this._typeFilter !== null;
       return html`
         <div class="empty-state">
           <div class="empty-icon"><svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" opacity="0.5"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg></div>
@@ -694,12 +770,13 @@ export class ManageDialog extends LitElement {
   private _renderContactItem(contact: Contact) {
     const avatar = contact.pubkey_prefix.substring(0, 2).toUpperCase();
     const isAdded = contact.added_to_node;
+    const type = NODE_TYPE_MAP[contact.type];
     const isConfirming = this._confirmingRemoveContact === contact.public_key;
     const isActing = this._actionInProgress === contact.public_key;
 
     return html`
       <div class="contact-item">
-        <div class="contact-avatar">${avatar}</div>
+        <div class="contact-avatar ${type}">${avatar}</div>
         <div class="contact-info">
           <div class="contact-name">${contact.adv_name || 'Unknown'}</div>
           <div class="contact-meta">
@@ -810,7 +887,7 @@ export class ManageDialog extends LitElement {
         getContacts(this.hass, this.entryId),
         getChannels(this.hass, this.entryId),
       ]);
-      this._contacts = contacts;
+      this._setContacts(contacts);
       this._channels = channels;
       try {
         const deviceConfig = await getDeviceConfig(this.hass!, this.entryId);
@@ -831,7 +908,7 @@ export class ManageDialog extends LitElement {
     this._activeTab = tab;
     this._searchQuery = '';
     this._categoryFilter = 'all';
-    this._typeFilter = 'all';
+    this._typeFilter = null;
     this._confirmingRemoveContact = null;
     this._confirmingRemoveChannel = null;
   }
@@ -851,13 +928,13 @@ export class ManageDialog extends LitElement {
     // Type filter — clients are emitted by firmware as type 0 OR 1
     // (firmware-emitted ambiguity, see ws_api.py _compute_type_counts);
     // repeaters are type 2.
-    if (this._typeFilter === 'clients') {
+    if (this._typeFilter === 1) {
       list = list.filter((c) => {
         const t = c.type ?? 0;
         return t === 0 || t === 1;
       });
-    } else if (this._typeFilter === 'repeaters') {
-      list = list.filter((c) => c.type === 2);
+    } else if (this._typeFilter !== null) {
+      list = list.filter((c) => c.type === this._typeFilter);
     }
 
     // Free-text search over name and pubkey prefix.
@@ -886,7 +963,7 @@ export class ManageDialog extends LitElement {
       if (result.success) {
         // Refresh contacts list
         const contacts = await getContacts(this.hass, this.entryId);
-        this._contacts = contacts;
+        this._setContacts(contacts);
         this.dispatchEvent(
           new CustomEvent('contacts-changed', { bubbles: true, composed: true }),
         );
@@ -908,7 +985,7 @@ export class ManageDialog extends LitElement {
       );
       if (result.success) {
         const contacts = await getContacts(this.hass, this.entryId);
-        this._contacts = contacts;
+        this._setContacts(contacts);
         this.dispatchEvent(
           new CustomEvent('contacts-changed', { bubbles: true, composed: true }),
         );
@@ -917,6 +994,32 @@ export class ManageDialog extends LitElement {
       this._actionInProgress = null;
     }
   }
+
+  // Use this to update this._contacts so the tallys can be updated.
+  private _setContacts(contacts: Contact[]) {
+    this._contacts = contacts;
+
+    const totals: ContactTypeTotals = {
+      all: { total: 0, byType: {} },
+      added: { total: 0, byType: {} },
+      discovered: { total: 0, byType: {} },
+    };
+
+    for (const c of contacts) {
+      const t = c.type ?? 0;
+      const normalizedType = t === 0 ? 1 : t;
+      const bucket = c.added_to_node ? totals.added : totals.discovered;
+
+      totals.all.total += 1;
+      totals.all.byType[normalizedType] = (totals.all.byType[normalizedType] ?? 0) + 1;
+
+      bucket.total += 1;
+      bucket.byType[normalizedType] = (bucket.byType[normalizedType] ?? 0) + 1;
+    }
+
+    this._typeTotals = totals;
+  }
+
 
   // ─── Channel Actions ──────────────────────────────────────────────
 

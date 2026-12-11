@@ -7,6 +7,14 @@ import { ChatOrderController, CHAT_ORDER, type ChatOrder } from './chat-settings
 
 type ChatFilter = 'all' | 'unread' | 'dms' | 'channels';
 
+type NodeType = 'client' | 'repeater' | 'room_server' | 'sensor';
+const NODE_TYPE_MAP: Record<number, NodeType> = {
+  1: 'client',
+  2: 'repeater',
+  3: 'room_server',
+  4: 'sensor',
+};
+
 @customElement('meshcore-conversation-list')
 export class ConversationList extends LitElement {
   @property({ type: Array }) conversations: Array<Contact | Channel> = [];
@@ -26,6 +34,7 @@ export class ConversationList extends LitElement {
   @property({ type: String }) nodePrefix: string | null = null;
 
   @state() private _activeFilter: ChatFilter = 'all';
+  @state() private _typeFilter: Number | null = null;
   @state() private _filteredConversations: Array<Contact | Channel> = [];
 
   private _chatOrder = new ChatOrderController(this);
@@ -86,6 +95,8 @@ export class ConversationList extends LitElement {
       border-bottom: 1px solid var(--divider-color, #e0e0e0);
     }
 
+    .type-bar { flex-wrap: wrap; }
+
     .filter-bar > * + * { margin-left: 4px; }
 
     .filter-btn {
@@ -108,9 +119,37 @@ export class ConversationList extends LitElement {
     }
 
     .filter-btn.active {
-      background: var(--primary-color, #03a9f4);
+      background: rgba(var(--rgb-primary-color), 0.15);
       border-color: var(--primary-color, #03a9f4);
-      color: #fff;
+      color: var(--primary-color, #03a9f4);
+    }
+
+    .type-bar .filter-btn.client { border-left: 2px solid rgba(var(--rgb-client-color), 0.5) }
+    .type-bar .filter-btn.repeater { border-left: 2px solid rgba(var(--rgb-repeater-color), 0.5) }
+    .type-bar .filter-btn.room_server { border-left: 2px solid rgba(var(--rgb-room-server-color), 0.5) }
+    .type-bar .filter-btn.sensor { border-left: 2px solid rgba(var(--rgb-sensor-color), 0.5) }
+
+    .type-bar .filter-btn.active { border-left-width: 1px; }
+
+    .type-bar .filter-btn.active.client {
+      background: var(--client-color-bg);
+      color: var(--client-color);
+      border-color: rgba(var(--rgb-client-color), 0.5);
+    }
+    .type-bar .filter-btn.active.repeater {
+      background: var(--repeater-color-bg);
+      color: var(--repeater-color);
+      border-color: rgba(var(--rgb-repeater-color), 0.5);
+    }
+    .type-bar .filter-btn.active.room_server {
+      background: var(--room-server-color-bg);
+      color: var(--room-server-color);
+      border-color: rgba(var(--rgb-room-server-color), 0.5);
+    }
+    .type-bar .filter-btn.active.sensor {
+      background: var(--sensor-color-bg);
+      color: var(--sensor-color);
+      border-color: rgba(var(--rgb-sensor-color), 0.5);
     }
 
     .conversation-list {
@@ -159,12 +198,13 @@ export class ConversationList extends LitElement {
       border-left: 3px solid var(--primary-color, #03a9f4);
     }
 
+    /* Default styling for channels */
     .conversation-avatar {
       width: 40px;
       height: 40px;
       border-radius: 50%;
-      background: var(--primary-color, #03a9f4);
-      color: #fff;
+      background: rgba(var(--rgb-primary-color), 0.15);
+      color: var(--primary-color);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -173,8 +213,21 @@ export class ConversationList extends LitElement {
       flex-shrink: 0;
     }
 
-    .conversation-avatar.channel {
-      background: var(--accent-color, #ff9800);
+    .conversation-avatar.client {
+      background: var(--client-color-bg);
+      color: var(--client-color);
+    }
+    .conversation-avatar.repeater {
+      background: var(--repeater-color-bg);
+      color: var(--repeater-color);
+    }
+    .conversation-avatar.room_server {
+      background: var(--room-server-color-bg);
+      color: var(--room-server-color);
+    }
+    .conversation-avatar.sensor {
+      background: var(--sensor-color-bg);
+      color: var(--sensor-color);
     }
 
     .conversation-info {
@@ -247,6 +300,7 @@ export class ConversationList extends LitElement {
     if (
       changedProperties.has('conversations') ||
       changedProperties.has('_activeFilter') ||
+      changedProperties.has('_typeFilter') ||
       changedProperties.has('unreadCounts') ||
       this._lastChatOrder !== this._chatOrder.value
     ) {
@@ -275,6 +329,7 @@ export class ConversationList extends LitElement {
         ${this._renderFilterBtn('dms', 'DMs')}
         ${this._renderFilterBtn('channels', 'Channels')}
       </div>
+      ${this._renderDmsButtons()}
       <div
         class="conversation-list"
         role="listbox"
@@ -356,6 +411,50 @@ export class ConversationList extends LitElement {
     `;
   }
 
+  private _renderDmsButtons() {
+    if (this._activeFilter !== 'dms') {
+      return '';
+    }
+    // Array of all DMs as their types (int)
+    const dmTypes = this.conversations.filter(
+        (conv) => 'pubkey_prefix' in conv,
+    ).map(
+        (conv) => (conv as Contact).type
+    );
+
+    // For each Node type get the count
+    const buttons = Object.entries(NODE_TYPE_MAP)
+      .map(([num, name]) => ({
+        typeNum: Number(num),
+        name,
+        count: dmTypes.filter((t) => t === Number(num)).length,
+    }))
+    // Remove empty conversations.
+    .filter(({ count }) => count > 0)
+    // Render html
+    .map(({ typeNum, name, count }) => {
+      const isActive = this._typeFilter === typeNum;
+      const label = `${name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}s`;
+      return html`
+        <button
+          type="button"
+          class="filter-btn ${name} ${isActive ? 'active' : ''}"
+          @click=${() => this._setTypeFilter(typeNum)}>
+          ${label} <span class="count">(${count})</span>
+        </button>
+      `;
+    });
+    return buttons.length > 0 ? html`
+      <div class="filter-bar type-bar" role="tablist" aria-label="Direct message types filter">
+        ${buttons}
+      </div>`
+    : '';
+  }
+
+  private _setTypeFilter(typeFilter: Number) {
+    this._typeFilter = this._typeFilter === typeFilter ? null: typeFilter;
+  }
+
   private _emptyMessage(): string {
     switch (this._activeFilter) {
       case 'unread': return 'No unread conversations';
@@ -367,6 +466,7 @@ export class ConversationList extends LitElement {
 
   private _renderConversation(conv: Contact | Channel, listIdx: number) {
     const isContact = 'pubkey_prefix' in conv;
+    const type = isContact ? NODE_TYPE_MAP[(conv as Contact).type] : 'channel';
     const id = isContact ? (conv as Contact).pubkey_prefix : String((conv as Channel).channel_idx);
     const name = isContact ? (conv as Contact).adv_name : (conv as Channel).name;
     const detail = isContact ? (conv as Contact).pubkey_prefix : `Channel ${(conv as Channel).channel_idx}`;
@@ -401,7 +501,7 @@ export class ConversationList extends LitElement {
         @click=${() => this.dispatchEvent(
           new CustomEvent('conversation-selected', { detail: { id, isContact } }),
         )}>
-        <div class="conversation-avatar ${isContact ? '' : 'channel'}">${avatar}</div>
+        <div class="conversation-avatar ${type}">${avatar}</div>
         <div class="conversation-info">
           <div class="conversation-name">${name}</div>
           <div class="conversation-detail">${detail}</div>
@@ -449,6 +549,11 @@ export class ConversationList extends LitElement {
         this._filteredConversations = this.conversations.filter(
           (conv) => 'pubkey_prefix' in conv,
         );
+        if (this._typeFilter !== null) {
+          this._filteredConversations = this._filteredConversations.filter(
+            (conv) => (conv as Contact).type === this._typeFilter
+          );
+        }
         break;
       case 'channels':
         this._filteredConversations = this.conversations.filter(
@@ -472,7 +577,7 @@ export class ConversationList extends LitElement {
         if (aIsChannel !== bIsChannel) {
           return aIsChannel ? -1 : 1;
         }
-        
+
         // get time and if a is more recent it is larger so the result is negative.
         const aLast = this.unread.lastActivity(this._convId(a), this.nodePrefix);
         const bLast = this.unread.lastActivity(this._convId(b), this.nodePrefix);
