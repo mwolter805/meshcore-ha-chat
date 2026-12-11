@@ -10,6 +10,7 @@ import type {
 import '../components/contact-card';
 import '../components/node-card';
 import '../components/node-detail-dialog';
+import { watchMediaQuery } from '../utils/media-query';
 
 const PAGE_SIZE = 50;
 
@@ -49,7 +50,7 @@ export class NodesPage extends LitElement {
   @property({ type: Boolean }) narrow = false;
   @property({ type: Object }) hass?: HomeAssistant;
   @property({ type: Object }) config?: PanelConfig;
-  private _mediaQuery?: MediaQueryList;
+  private _stopMediaWatch?: () => void;
   @state() private _viewportNarrow = false;
 
   // ─── Two-level filter state ─────────────────────────────────────────
@@ -409,25 +410,27 @@ export class NodesPage extends LitElement {
     super.connectedCallback();
     // Use matchMedia for reliable viewport-based narrow detection
     // 870px matches HA's own narrow threshold (companion app WebViews report wider CSS viewports)
-    this._mediaQuery = window.matchMedia('(max-width: 870px)');
-    this._viewportNarrow = this._mediaQuery.matches;
-    this._mediaQuery.addEventListener('change', this._onMediaChange);
+    // (watchMediaQuery also covers Safari before 14, which lacks
+    // MediaQueryList.addEventListener.)
+    this._stopMediaWatch?.();
+    const watch = watchMediaQuery('(max-width: 870px)', (matches) => {
+      this._viewportNarrow = matches;
+    });
+    this._viewportNarrow = watch.matches;
+    this._stopMediaWatch = watch.stop;
     this._loadCounts();
     this._loadPage(true);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._mediaQuery?.removeEventListener('change', this._onMediaChange);
+    this._stopMediaWatch?.();
+    this._stopMediaWatch = undefined;
     if (this._searchTimer) {
       clearTimeout(this._searchTimer);
       this._searchTimer = undefined;
     }
   }
-
-  private _onMediaChange = (e: MediaQueryListEvent) => {
-    this._viewportNarrow = e.matches;
-  };
 
   private get _isNarrow(): boolean {
     return this.narrow || this._viewportNarrow;

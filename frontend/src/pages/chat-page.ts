@@ -16,6 +16,7 @@ import {
   type SendFailedEvent,
 } from '../chat/send-failure';
 import { subscribeRelay } from '../chat/event-relay';
+import { watchMediaQuery } from '../utils/media-query';
 import {
   AT_BOTTOM_THRESHOLD_PX,
   LAZY_LOAD_TRIGGER_PX,
@@ -186,8 +187,7 @@ export class ChatPage extends LitElement {
     }
   }
   @state() private _viewportNarrow = false;
-  private _mediaQuery: MediaQueryList | null = null;
-  private _mediaHandler: ((e: MediaQueryListEvent) => void) | null = null;
+  private _stopMediaWatch: (() => void) | null = null;
   @state() private _narrowShowMessages = false;
   @state() private _manageOpen = false;
   // Tab the manage dialog opens on: 'contacts' from the list's Manage
@@ -684,12 +684,14 @@ export class ChatPage extends LitElement {
     }
     // Use matchMedia for reliable viewport-based narrow detection
     // 870px matches HA's own narrow threshold (companion app WebViews report wider CSS viewports)
-    this._mediaQuery = window.matchMedia('(max-width: 870px)');
-    this._viewportNarrow = this._mediaQuery.matches;
-    this._mediaHandler = (e: MediaQueryListEvent) => {
-      this._viewportNarrow = e.matches;
-    };
-    this._mediaQuery.addEventListener('change', this._mediaHandler);
+    // (watchMediaQuery also covers Safari before 14, which lacks
+    // MediaQueryList.addEventListener.)
+    this._stopMediaWatch?.();
+    const watch = watchMediaQuery('(max-width: 870px)', (matches) => {
+      this._viewportNarrow = matches;
+    });
+    this._viewportNarrow = watch.matches;
+    this._stopMediaWatch = watch.stop;
   }
 
   disconnectedCallback() {
@@ -711,11 +713,8 @@ export class ChatPage extends LitElement {
     // cannot fire against a torn-down chat-page. The controller itself
     // is NOT destroyed (it outlives chat-page).
     this.unread?.endConversation();
-    if (this._mediaQuery && this._mediaHandler) {
-      this._mediaQuery.removeEventListener('change', this._mediaHandler);
-      this._mediaQuery = null;
-      this._mediaHandler = null;
-    }
+    this._stopMediaWatch?.();
+    this._stopMediaWatch = null;
   }
 
   updated(changedProperties: Map<string, unknown>) {
