@@ -7,6 +7,14 @@ import './channel-dialog';
 
 type ManageTab = 'contacts' | 'channels';
 
+type NodeType = 'client' | 'repeater' | 'room_server' | 'sensor';
+const NODE_TYPE_MAP: Record<number, NodeType> = {
+  1: 'client',
+  2: 'repeater',
+  3: 'room_server',
+  4: 'sensor',
+};
+
 /**
  * Unified contact and channel management dialog.
  *
@@ -213,14 +221,13 @@ export class ManageDialog extends LitElement {
     }
 
     .filter-chip:hover {
-      border-color: var(--primary-color, #03a9f4);
-      color: var(--primary-color, #03a9f4);
+      color: var(--primary-text-color, #fff);
     }
 
     .filter-chip.active {
-      background: var(--primary-color, #03a9f4);
-      border-color: var(--primary-color, #03a9f4);
-      color: #fff;
+      background: rgba(var(--rgb-primary-color), 0.15);
+      color: var(--primary-color);
+      border-color: rgba(var(--rgb-primary-color), 0.5);
     }
 
     /* Search */
@@ -299,6 +306,11 @@ export class ManageDialog extends LitElement {
       font-size: 14px;
       flex-shrink: 0;
     }
+
+    .contact-avatar.client { background: var(--client-color-bg); color: var(--client-color); }
+    .contact-avatar.repeater { background: var(--repeater-color-bg); color: var(--repeater-color); }
+    .contact-avatar.room_server { background: var(--room-server-color-bg); color: var(--room-server-color); }
+    .contact-avatar.sensor { background: var(--sensor-color-bg); color: var(--sensor-color); }
 
     .contact-info {
       flex: 1;
@@ -694,12 +706,13 @@ export class ManageDialog extends LitElement {
   private _renderContactItem(contact: Contact) {
     const avatar = contact.pubkey_prefix.substring(0, 2).toUpperCase();
     const isAdded = contact.added_to_node;
+    const type = NODE_TYPE_MAP[contact.type];
     const isConfirming = this._confirmingRemoveContact === contact.public_key;
     const isActing = this._actionInProgress === contact.public_key;
 
     return html`
       <div class="contact-item">
-        <div class="contact-avatar">${avatar}</div>
+        <div class="contact-avatar ${type}">${avatar}</div>
         <div class="contact-info">
           <div class="contact-name">${contact.adv_name || 'Unknown'}</div>
           <div class="contact-meta">

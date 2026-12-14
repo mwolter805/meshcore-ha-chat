@@ -2,6 +2,12 @@
 
 All notable changes to **MeshCore Chat for Home Assistant** are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) loosely; entries are most-recent-first.
 
+## [Unreleased]
+
+### Changed
+
+- **Chat icons are coloured by node type (#87).** In the chat list and in the **Manage** window, each contact's round icon now shows what kind of node it is: green for clients, orange for repeaters, purple for room servers and grey for sensors. These are the colours the Nodes page already uses. Channels now use the panel's main colour instead of orange, so they no longer look like repeaters. The filter buttons in the chat list and the **Manage** window have a lighter look to match, and the icon in a node's details window uses slightly darker shades of the same colours. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
+
 ## [0.5.0] - 2026-12-11
 
 ### Tested with

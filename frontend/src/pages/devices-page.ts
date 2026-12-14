@@ -317,13 +317,13 @@ export class DevicesPage extends LitElement {
       }
 
       .section-icon.repeater {
-        background: rgba(255, 152, 0, 0.12);
-        color: #f57c00;
+        background: var(--repeater-color-bg);
+        color: var(--repeater-color);
       }
 
       .section-icon.client {
-        background: rgba(76, 175, 80, 0.12);
-        color: #388e3c;
+        background: var(--client-color-bg);
+        color: var(--client-color);
       }
 
       .device-name {
