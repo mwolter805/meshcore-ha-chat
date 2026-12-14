@@ -121,3 +121,17 @@ export const LAST_READ_SAVE_DEBOUNCE_MS = 2000;
  * fire without delay. Value unchanged by the refactor.
  */
 export const MARK_READ_GRACE_PERIOD_MS = 1000;
+
+/**
+ * Meshcore firmware message cap.
+ *
+ * Meshcore firmware has a firmware message length cap of  160
+ * characters. In a DM, stock firmware will automatically
+ * subtract up to byte off in the event of the retry count
+ * exceeding 3. Which drops the max message length of a DM to 158
+ * In channels the text message length is 160 - node name length
+ * - two bytes for ': '.
+ * Any time this message cap is used those two cases should be
+ * accounted for.
+ */
+export const MAX_MESSAGE_BYTES = 160;

@@ -65,6 +65,7 @@ import { writeMessageTime, writeShowHops } from '../src/components/chat-settings
 import type {
   Channel,
   ChatMessage,
+  Contact,
   HassEvent,
   HomeAssistant,
   PanelConfig,
@@ -138,12 +139,23 @@ function makeMockHass(): HomeAssistant {
 function makeChannel(idx: number, name = `Ch${idx}`): Channel {
   return { channel_idx: idx, name } as unknown as Channel;
 }
+function makeContact(prefix: string, name = `Node ${prefix}`): Contact {
+  return {
+    public_key: prefix.padEnd(64, '0'),
+    pubkey_prefix: prefix,
+    adv_name: name,
+    type: 1,
+    added_to_node: true,
+  } as unknown as Contact;
+}
+
 
 // Type-cast handle for reaching into chat-page's private fields. The
 // runtime is plain JS so the cast is a TS-only hatch — same pattern as
 // message-store.test.ts's `priv()`.
 interface PrivateChatPage {
   _messageStore: {
+    setConfig(config: unknown): void;
     setUserAtBottom(v: boolean): void;
     resetNewMessagesCounter(): void;
     loadNewerMessages(): Promise<void>;
@@ -207,7 +219,7 @@ let containers: HTMLElement[] = [];
 
 async function mountChatPage(opts: {
   selectedId?: string | null;
-  conversations?: Array<Channel>;
+  conversations?: Array<Channel | Contact>;
   unreadCounts?: Record<string, number>;
   lastRead?: Record<string, string>;
 } = {}): Promise<ChatPage> {
@@ -1395,3 +1407,105 @@ describe('this browser\'s message line settings', () => {
     expect(bubble().shadowRoot!.querySelector('.hop-count')?.textContent).toBe('4 hops');
   });
 });
+
+describe('ChatPage UTF-8 byte counter and limit indicators', () => {
+  it('uses 158-byte limit (160 minus 2-byte retry overhead) for direct contacts and updates on input', async () => {
+    const page = await mountChatPage({
+      selectedId: 'aabbcc112233',
+      conversations: [makeContact('aabbcc112233', 'Test Node')],
+    });
+    page.config = { ...page.config, node_name: 'MyNode' } as ChatPage['config'];
+    await page.updateComplete;
+
+    const counter = page.shadowRoot!.querySelector('.char-counter');
+    const textarea = page.shadowRoot!.querySelector('textarea')!;
+    const inputArea = page.shadowRoot!.querySelector('.input-area')!;
+
+    expect(counter?.textContent?.trim()).toBe('0/158');
+    expect(inputArea.classList.contains('input-warn')).toBe(false);
+    expect(inputArea.classList.contains('input-over')).toBe(false);
+
+    textarea.value = 'Hello';
+    textarea.dispatchEvent(new Event('input'));
+    await page.updateComplete;
+
+    expect(counter?.textContent?.trim()).toBe('5/158');
+  });
+
+  it('deducts "${node_name}: " UTF-8 bytes from 160 on channels', async () => {
+    // "Home-Assistant: " is 16 UTF-8 bytes -> maxBytes = 160 - 16 = 144
+    const page = await mountChatPage({
+      selectedId: '0',
+      conversations: [makeChannel(0)],
+    });
+    page.config = { ...page.config, node_name: 'Home-Assistant' } as ChatPage['config'];
+    await page.updateComplete;
+
+    const counter = page.shadowRoot!.querySelector('.char-counter');
+    expect(counter?.textContent?.trim()).toBe('0/144');
+  });
+
+  it('counts multi-byte UTF-8 characters (emojis) by byte length rather than string length', async () => {
+    const page = await mountChatPage({
+      selectedId: 'aabbcc112233',
+      conversations: [makeContact('aabbcc112233', 'Test Node')],
+    });
+    priv(page)._inputText = '🚀'; // 4 bytes in UTF-8, length 2 in UTF-16
+    await page.updateComplete;
+
+    const counter = page.shadowRoot!.querySelector('.char-counter');
+    expect(counter?.textContent?.trim()).toBe('4/158');
+  });
+
+  it('applies input-warn within 15 bytes of maxBytes and input-over when exceeding maxBytes', async () => {
+    // Channel with "Node: " (6 bytes) -> maxBytes = 160 - 6 = 154, warn threshold = 139
+    const page = await mountChatPage({
+      selectedId: '0',
+      conversations: [makeChannel(0)],
+    });
+    page.config = { ...page.config, node_name: 'Node' } as ChatPage['config'];
+    await page.updateComplete;
+
+    const textarea = page.shadowRoot!.querySelector('textarea')!;
+    const inputArea = page.shadowRoot!.querySelector('.input-area')!;
+    const counter = page.shadowRoot!.querySelector('.char-counter')!;
+
+    // 138 bytes: 1 byte below warn threshold (154 - 15 = 139)
+    textarea.value = 'a'.repeat(138);
+    textarea.dispatchEvent(new Event('input'));
+    await page.updateComplete;
+
+    expect(counter.textContent?.trim()).toBe('138/154');
+    expect(inputArea.classList.contains('input-warn')).toBe(false);
+    expect(inputArea.classList.contains('input-over')).toBe(false);
+
+    // 139 bytes: exact warn threshold
+    textarea.value = 'a'.repeat(139);
+    textarea.dispatchEvent(new Event('input'));
+    await page.updateComplete;
+
+    expect(counter.textContent?.trim()).toBe('139/154');
+    expect(inputArea.classList.contains('input-warn')).toBe(true);
+    expect(inputArea.classList.contains('input-over')).toBe(false);
+
+    // 154 bytes: exact limit (still warn, not over)
+    textarea.value = 'a'.repeat(154);
+    textarea.dispatchEvent(new Event('input'));
+    await page.updateComplete;
+
+    expect(counter.textContent?.trim()).toBe('154/154');
+    expect(inputArea.classList.contains('input-warn')).toBe(true);
+    expect(inputArea.classList.contains('input-over')).toBe(false);
+
+    // 155 bytes: 1 byte over limit -> switches from input-warn to input-over
+    textarea.value = 'a'.repeat(155);
+    textarea.dispatchEvent(new Event('input'));
+    await page.updateComplete;
+
+    expect(counter.textContent?.trim()).toBe('155/154');
+    expect(inputArea.classList.contains('input-warn')).toBe(false);
+    expect(inputArea.classList.contains('input-over')).toBe(true);
+  });
+});
+
+

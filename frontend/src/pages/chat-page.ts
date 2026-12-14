@@ -20,6 +20,7 @@ import { watchMediaQuery } from '../utils/media-query';
 import {
   AT_BOTTOM_THRESHOLD_PX,
   LAZY_LOAD_TRIGGER_PX,
+  MAX_MESSAGE_BYTES,
 } from '../constants';
 import { MessageTimeController, ShowHopsController } from '../components/chat-settings';
 import '../components/conversation-list';
@@ -1079,12 +1080,16 @@ export class ChatPage extends LitElement {
     });
 
     const encoder = new TextEncoder();
+    // A Channel prepends "node_name: " to each message.
+    // DMs on retries > 3 will append a two byte payload
+    // automatically account for both cases.
     const prefixBytes =
       !this._isContact() && this.config?.node_name
         ? encoder.encode(`${this.config.node_name}: `).length
-        : 0;
-    const maxBytes = 150 - prefixBytes;
+        : 2;
+    const maxBytes = MAX_MESSAGE_BYTES - prefixBytes;
     const usedBytes = encoder.encode(this._inputText).length;
+    // Set the near limit warning to be 15 bytes less than the hard limit.
     const isNearLimit = usedBytes >= maxBytes - 15;
     const isOverLimit = usedBytes > maxBytes;
 
