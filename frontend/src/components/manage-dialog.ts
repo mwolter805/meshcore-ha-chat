@@ -670,7 +670,9 @@ export class ManageDialog extends LitElement {
               <div class="filter-bar">
                 <span class="filter-bar-label">Type</span>
                 <div class="filter-bar-group">
-                  ${(Object.keys(this._typeTotals[this._categoryFilter].byType) as NodeType[]).map(
+                ${(Object.keys(GROUPED_NODE_TYPES) as NodeType[])
+                  .filter((t) => (this._typeTotals[this._categoryFilter].byType[t] ?? 0) > 0)
+                  .map(
                     (t) => html`
                       <button
                         class="filter-chip ${t} ${this._typeFilter === t ? 'active' : ''}"

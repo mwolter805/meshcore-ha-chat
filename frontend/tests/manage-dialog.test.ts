@@ -375,6 +375,25 @@ describe('ManageDialog full component tests', () => {
       ).toBeUndefined();
     });
 
+    it('renders type filter chips in canonical order regardless of contact input order', async () => {
+      // Pass contacts in reverse type order (sensor -> room_server -> repeater -> client)
+      const el = await mountDialog({
+        contacts: [
+          makeContact('444444dddddd', 'Weather Sensor', { type: 4, added: true }),
+          makeContact('333333cccccc', 'Town Hall Room', { type: 3, added: true }),
+          makeContact('222222bbbbbb', 'Hill Repeater', { type: 2, added: true }),
+          makeContact('111111aaaaaa', 'Alice', { type: 1, added: true }),
+        ],
+      });
+
+      const typeChips = getFilterChips(el, 1);
+      expect(typeChips.map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+        'Clients (1)',
+        'Repeaters (1)',
+        'Room Servers (1)',
+        'Sensors (1)',
+      ]);
+    });
   });
 
   describe('Channels tab: list, add/edit modal & removal', () => {
