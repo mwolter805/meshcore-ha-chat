@@ -308,7 +308,7 @@ export class ChatPage extends LitElement {
 
     .input-area textarea {
       flex: 1;
-      padding: 10px 56px 16px 14px;
+      padding: 10px 64px 16px 14px;
       border: 1px solid var(--input-border);
       border-radius: 20px;
       background: var(--chat-bg);
@@ -339,8 +339,8 @@ export class ChatPage extends LitElement {
 
     .char-counter {
       position: absolute;
-      right: 8px;
-      bottom: 4px;
+      right: 18px;
+      bottom: 5px;
       font-size: 11px;
       font-variant-numeric: tabular-nums;
       opacity: 0.6;
