@@ -1,19 +1,12 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { Contact, Channel } from '../types';
+import type { Contact, Channel, NodeType } from '../types';
+import { GROUPED_NODE_TYPES, NODE_TYPE_MAP } from '../constants';
 import type { UnreadController } from '../chat/unread-controller';
 import { ChatOrderController, CHAT_ORDER, type ChatOrder } from './chat-settings';
 // manage-dialog is loaded by chat-page
 
 type ChatFilter = 'all' | 'unread' | 'dms' | 'channels';
-
-type NodeType = 'client' | 'repeater' | 'room_server' | 'sensor';
-const NODE_TYPE_MAP: Record<number, NodeType> = {
-  1: 'client',
-  2: 'repeater',
-  3: 'room_server',
-  4: 'sensor',
-};
 
 @customElement('meshcore-conversation-list')
 export class ConversationList extends LitElement {
@@ -34,7 +27,7 @@ export class ConversationList extends LitElement {
   @property({ type: String }) nodePrefix: string | null = null;
 
   @state() private _activeFilter: ChatFilter = 'all';
-  @state() private _typeFilter: Number | null = null;
+  @state() private _typeFilter: NodeType | null = null;
   @state() private _filteredConversations: Array<Contact | Channel> = [];
 
   private _chatOrder = new ChatOrderController(this);
@@ -405,7 +398,7 @@ export class ConversationList extends LitElement {
         class="filter-btn ${active ? 'active' : ''}"
         role="tab"
         aria-selected=${active ? 'true' : 'false'}
-        @click=${() => { this._activeFilter = filter; }}>
+        @click=${() => { this._activeFilter = filter; this._typeFilter = null;}}>
         ${label}
       </button>
     `;
@@ -419,39 +412,39 @@ export class ConversationList extends LitElement {
     const dmTypes = this.conversations.filter(
         (conv) => 'pubkey_prefix' in conv,
     ).map(
-        (conv) => (conv as Contact).type
+        (conv) => (conv as Contact).type ?? 0
     );
 
-    // For each Node type get the count
-    const buttons = Object.entries(NODE_TYPE_MAP)
-      .map(([num, name]) => ({
-        typeNum: Number(num),
-        name,
-        count: dmTypes.filter((t) => t === Number(num)).length,
+    const buttons = Object.entries(GROUPED_NODE_TYPES)
+      .map(([name, nums]) => ({
+        // Name gets converted to a string here. Convert it back to NodeType
+        name: name as NodeType,
+        count: dmTypes.filter((t) => nums.includes(t)).length,
     }))
     // Remove empty conversations.
     .filter(({ count }) => count > 0)
     // Render html
-    .map(({ typeNum, name, count }) => {
-      const isActive = this._typeFilter === typeNum;
+    .map(({ name, count }) => {
+      const isActive = this._typeFilter === name;
       const label = `${name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}s`;
       return html`
         <button
           type="button"
           class="filter-btn ${name} ${isActive ? 'active' : ''}"
-          @click=${() => this._setTypeFilter(typeNum)}>
+          aria-pressed="${isActive ? 'true': 'false'}"
+          @click=${() => this._setTypeFilter(name)}>
           ${label} <span class="count">(${count})</span>
         </button>
       `;
     });
     return buttons.length > 0 ? html`
-      <div class="filter-bar type-bar" role="tablist" aria-label="Direct message types filter">
+      <div class="filter-bar type-bar" role="group" aria-label="Direct message types filter">
         ${buttons}
       </div>`
     : '';
   }
 
-  private _setTypeFilter(typeFilter: Number) {
+  private _setTypeFilter(typeFilter: NodeType) {
     this._typeFilter = this._typeFilter === typeFilter ? null: typeFilter;
   }
 
@@ -550,9 +543,15 @@ export class ConversationList extends LitElement {
           (conv) => 'pubkey_prefix' in conv,
         );
         if (this._typeFilter !== null) {
-          this._filteredConversations = this._filteredConversations.filter(
-            (conv) => (conv as Contact).type === this._typeFilter
+          const activeTypeFilter = this._typeFilter;
+          const typeFilter = this._filteredConversations.filter(
+            (conv) => GROUPED_NODE_TYPES[activeTypeFilter].includes((conv as Contact).type ?? 0)
           );
+          if (typeFilter.length > 0) {
+            this._filteredConversations = typeFilter;
+          } else {
+            this._typeFilter = null;
+          }
         }
         break;
       case 'channels':

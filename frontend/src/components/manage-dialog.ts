@@ -1,22 +1,16 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { HomeAssistant, Contact, Channel } from '../types';
+import type { HomeAssistant, Contact, Channel, NodeType } from '../types';
+import { GROUPED_NODE_TYPES, NODE_TYPE_MAP } from '../constants';
 import { getContacts, getChannels, getDeviceConfig, addContact, removeContact, removeChannel } from '../api';
 import { attachDialogA11y } from '../utils/dialog-a11y';
 import './channel-dialog';
 
 type ManageTab = 'contacts' | 'channels';
 
-type NodeType = 'client' | 'repeater' | 'room_server' | 'sensor';
-const NODE_TYPE_MAP: Record<number, NodeType> = {
-  1: 'client',
-  2: 'repeater',
-  3: 'room_server',
-  4: 'sensor',
-};
 interface CategoryBucket {
   total: number;
-  byType: Record<number, number>;
+  byType: Partial<Record<NodeType, number>>;
 }
 interface ContactTypeTotals {
   all: CategoryBucket;
@@ -69,7 +63,7 @@ export class ManageDialog extends LitElement {
   @state() private _channels: Channel[] = [];
   @state() private _searchQuery = '';
   @state() private _categoryFilter: 'all' | 'added' | 'discovered' = 'all';
-  @state() private _typeFilter: number | null = null;
+  @state() private _typeFilter: NodeType | null = null;
   @state() private _loading = false;
   @state() private _actionInProgress: string | null = null;
   @state() private _confirmingRemoveContact: string | null = null;
@@ -676,13 +670,13 @@ export class ManageDialog extends LitElement {
               <div class="filter-bar">
                 <span class="filter-bar-label">Type</span>
                 <div class="filter-bar-group">
-                  ${([...Object.keys(this._typeTotals[this._categoryFilter].byType).map(Number)]).map(
+                  ${(Object.keys(this._typeTotals[this._categoryFilter].byType) as NodeType[]).map(
                     (t) => html`
                       <button
-                        class="filter-chip ${NODE_TYPE_MAP[t]} ${this._typeFilter === t ? 'active' : ''}"
+                        class="filter-chip ${t} ${this._typeFilter === t ? 'active' : ''}"
                         @click=${() => { this._typeFilter = this._typeFilter === t ? null : t; }}
                       >
-                        ${NODE_TYPE_MAP[t].replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}s
+                        ${t.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}s
                         <span class='count'>
                             (${this._typeTotals[this._categoryFilter].byType[t]})
                         </span>
@@ -925,16 +919,10 @@ export class ManageDialog extends LitElement {
       list = list.filter((c) => !c.added_to_node);
     }
 
-    // Type filter — clients are emitted by firmware as type 0 OR 1
-    // (firmware-emitted ambiguity, see ws_api.py _compute_type_counts);
-    // repeaters are type 2.
-    if (this._typeFilter === 1) {
-      list = list.filter((c) => {
-        const t = c.type ?? 0;
-        return t === 0 || t === 1;
-      });
-    } else if (this._typeFilter !== null) {
-      list = list.filter((c) => c.type === this._typeFilter);
+    // Type filter
+    if (this._typeFilter !== null) {
+      const activeType = this._typeFilter;
+      list = list.filter((c) => GROUPED_NODE_TYPES[activeType].includes(c.type ?? 0));
     }
 
     // Free-text search over name and pubkey prefix.
@@ -1007,17 +995,29 @@ export class ManageDialog extends LitElement {
 
     for (const c of contacts) {
       const t = c.type ?? 0;
-      const normalizedType = t === 0 ? 1 : t;
+      const nodeType = NODE_TYPE_MAP[t] ?? null;
+
       const bucket = c.added_to_node ? totals.added : totals.discovered;
-
       totals.all.total += 1;
-      totals.all.byType[normalizedType] = (totals.all.byType[normalizedType] ?? 0) + 1;
-
       bucket.total += 1;
-      bucket.byType[normalizedType] = (bucket.byType[normalizedType] ?? 0) + 1;
+
+      if (nodeType === null){
+        continue;
+      }
+
+      totals.all.byType[nodeType] = (totals.all.byType[nodeType] ?? 0) + 1;
+      bucket.byType[nodeType] = (bucket.byType[nodeType] ?? 0) + 1;
     }
 
     this._typeTotals = totals;
+
+    // Clear filters that may have become invalid.
+    if (
+      this._typeFilter !== null &&
+      !(this._typeTotals[this._categoryFilter].byType[this._typeFilter] ?? 0)
+    ) {
+      this._typeFilter = null;
+    }
   }
 
 
