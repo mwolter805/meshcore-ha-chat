@@ -23,6 +23,7 @@ import '../components/command-dialog';
 import '../components/sensor-tile';
 import '../components/node-summary';
 import '../components/spam-filter-card';
+import '../components/notifications-card';
 import { attachDialogA11y } from '../utils/dialog-a11y';
 import type { CompanionDeviceDescriptor } from '../components/node-summary';
 import { panelStyles } from '../styles';
@@ -868,6 +869,9 @@ export class SettingsPage extends LitElement {
 
               <!-- This browser's chat settings -->
               ${this._renderChatCard()}
+
+              <!-- This user's conversation notifications (saved on the server) -->
+              <meshcore-notifications-card .hass=${this.hass}></meshcore-notifications-card>
 
               <!-- This radio's spam rules (hide only) -->
               ${this.config?.entry_id ? html`

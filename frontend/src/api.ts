@@ -553,6 +553,75 @@ export function deleteSpamRule(
   });
 }
 
+// ─── Conversation notifications ──────────────────────────────────────
+// Each signed-in user's own bells, phone and text setting, saved on the
+// server so notifications reach the phone while the panel is closed.
+
+export type BellLevel = 'off' | 'mentions' | 'all';
+export type ConversationKind = 'contact' | 'channel';
+
+export interface NotificationPhone {
+  service: string;
+  name: string;
+}
+
+export interface NotificationSettings {
+  service: string | null;
+  sender_only: boolean;
+  /** Conversation key (``entry|kind|id``) to level; off is absent. */
+  bells: Record<string, BellLevel>;
+  /** The Home Assistant app phones this user registered. */
+  phones: NotificationPhone[];
+}
+
+export function getNotificationSettings(hass: HomeAssistant): Promise<NotificationSettings> {
+  return hass.callWS<NotificationSettings>({ type: 'meshcore_chat/get_notification_settings' });
+}
+
+export function setNotificationSettings(
+  hass: HomeAssistant,
+  settings: { service?: string | null; senderOnly?: boolean },
+): Promise<NotificationSettings> {
+  const msg: Record<string, unknown> = { type: 'meshcore_chat/set_notification_settings' };
+  if (settings.service !== undefined) msg.service = settings.service;
+  if (settings.senderOnly !== undefined) msg.sender_only = settings.senderOnly;
+  return hass.callWS<NotificationSettings>(msg);
+}
+
+export function setConversationBell(
+  hass: HomeAssistant,
+  entryId: string,
+  kind: ConversationKind,
+  chat: string,
+  level: BellLevel,
+): Promise<NotificationSettings> {
+  return hass.callWS<NotificationSettings>({
+    type: 'meshcore_chat/set_conversation_bell',
+    entry_id: entryId,
+    kind,
+    chat,
+    level,
+  });
+}
+
+/**
+ * Tell the server this user has a conversation open on screen, so its
+ * bell stays quiet. Resolves to the function that ends the hold.
+ */
+export function subscribeViewing(
+  hass: HomeAssistant,
+  entryId: string,
+  kind: ConversationKind,
+  chat: string,
+): Promise<() => void> {
+  return hass.connection.subscribeMessage<unknown>(() => {}, {
+    type: 'meshcore_chat/subscribe_viewing',
+    entry_id: entryId,
+    kind,
+    chat,
+  });
+}
+
 /** At most this many ids per ``check_hidden`` call (the backend's limit). */
 export const CHECK_HIDDEN_MAX_IDS = 1000;
 

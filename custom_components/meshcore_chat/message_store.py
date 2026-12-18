@@ -278,12 +278,15 @@ class MessageStore:
 
     # ── public API: writes ─────────────────────────────────────────────────
 
-    async def store_message(self, entity_id: str, message: dict) -> None:
+    async def store_message(self, entity_id: str, message: dict) -> bool:
         """Store a message record for a conversation.
 
         ``message`` is the dict shape produced by event listeners — the
         store does not validate or normalize fields. Missing fields
         (e.g. ``hop_count``, ``snr`` until PR-A lands) are simply absent.
+
+        Returns False when the message was already stored (a repeat of a
+        recent id), True when it was added.
         """
         messages = await self._ensure_loaded(entity_id)
 
@@ -295,7 +298,7 @@ class MessageStore:
         # past the window simply because it landed at the tail.
         msg_id = message.get("id", "")
         if msg_id and any(m.get("id") == msg_id for m in messages[-50:]):
-            return
+            return False
 
         # Bisect-insert by timestamp keeps the list chronological even when
         # a delayed mesh event arrives after a more recent message has
@@ -335,6 +338,7 @@ class MessageStore:
             "last_preview": (newest.get("text", "") or "")[:50],
         }
         self._schedule_index_save()
+        return True
 
     async def update_message_rx_data(
         self, entity_id: str, message_id: str, rx_log_data: list

@@ -584,14 +584,72 @@ export class MeshCorePanel extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    window.addEventListener('location-changed', this._onLocationChanged);
     this._loadData();
     this._setupSubscriptions();
+    // Back on the panel with the data already loaded (the panel element
+    // is kept while another page is shown): follow a new link at once.
+    if (this._devices.length > 0) void this._applyLinkTarget();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener('location-changed', this._onLocationChanged);
     this._teardownSubscriptions();
     this._closeDeviceDropdown();
+  }
+
+  private _onLocationChanged = () => {
+    if (this._devices.length > 0) void this._applyLinkTarget();
+  };
+
+  /**
+   * Open the conversation a link names, such as a tapped notification:
+   * `/meshcore-chat?entry=<radio>&kind=contact|channel&chat=<key or number>`.
+   * The radio is selected first, then the conversation, as if the user had
+   * tapped them. The address is then put back to the bare panel address,
+   * so reloading the page does not open the conversation again.
+   */
+  private async _applyLinkTarget(): Promise<void> {
+    const params = new URLSearchParams(window.location.search);
+    const entryId = params.get('entry');
+    const kind = params.get('kind');
+    const chat = params.get('chat');
+    if (!entryId || !chat || (kind !== 'contact' && kind !== 'channel')) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    if (!this._devices.some((d) => d.entry_id === entryId)) return;
+
+    if (entryId !== this._selectedEntryId) {
+      this._selectedEntryId = entryId;
+      this._pendingChatTarget = null;
+      await Promise.all([this._loadDeviceData(), this._loadUnreadCounts()]);
+    }
+
+    let target: string | null = null;
+    if (kind === 'channel') {
+      target = this._channels.some((c) => String(c.channel_idx) === chat) ? chat : null;
+    } else {
+      const wanted = chat.toLowerCase();
+      const contact = this._contacts.find(
+        (c) => c.added_to_node && (c.pubkey_prefix || '').toLowerCase().startsWith(wanted),
+      );
+      target = contact?.pubkey_prefix || null;
+    }
+    const page = this.shadowRoot?.querySelector('meshcore-chat-page') as { selectedId?: string | null } | null;
+    this._activeTab = 'chat';
+    if (!target) return;
+    if (page?.selectedId === target) {
+      // Already on screen.
+      this._pendingChatTarget = target;
+      return;
+    }
+    // The chat page changes its own selection when the user taps a
+    // conversation in the list, without telling this element, so the
+    // target here can be stale and equal to the new one. Render a clear
+    // first, so setting the target always reaches the chat page.
+    this._pendingChatTarget = null;
+    await this.updateComplete;
+    this._pendingChatTarget = target;
   }
 
   private _toggleDeviceDropdown() {
@@ -1096,6 +1154,9 @@ export class MeshCorePanel extends LitElement {
       // Load contacts, channels, and unread counts
       await this._loadDeviceData();
       await this._loadUnreadCounts();
+
+      // Opened from a link (a tapped notification): go to its conversation.
+      await this._applyLinkTarget();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = `Failed to load: ${message}`;
