@@ -52,7 +52,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
   :host {
     display: block;
     width: 100%;
-    height: 100vh;
+    height: 100%;
     --chat-bg: var(--chat-card-bg, var(--card-background-color, #fff));
     --bubble-incoming-bg: var(
       --chat-card-bubble-incoming-bg,
@@ -1477,6 +1477,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
+      padding-bottom: var(--mc-bottom-clearance, 0px);
     }
 
     .conversation-list::-webkit-scrollbar {
@@ -2951,6 +2952,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
+      padding-bottom: var(--mc-bottom-clearance, 0px);
     }
 
     .results::-webkit-scrollbar {
@@ -3161,8 +3163,9 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
       <div class="input-area ${0}">
         <div class="textarea-wrap">
           <textarea
+            enterkeyhint="enter"
             placeholder="Type a message..."
-            aria-label="Message text. Press Enter to send, Shift+Enter for newline."
+            aria-label=${0}
             .value=${0}
             @input=${0}
             @keydown=${0}
@@ -3201,7 +3204,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
                 <div class="empty-text">No messages yet</div>
                 <div class="empty-subtext">Be the first to send a message!</div>
               </div>
-            `)),this._renderItemsWithDivider(d),this._renderNewMessagesIndicator(),g?"input-over":u?"input-warn":"",this._inputText,e=>{const t=e.target;this._inputText=t.value},e=>{"Enter"!==e.key||e.shiftKey||(e.preventDefault(),this._sendMessage())},this._sending||!this.selectedId,h,p,()=>this._sendMessage(),this._sending||!this.selectedId||!this._inputText.trim())}_visibleMessages(){var e,t;const i=null!==(e=null===(t=this._messageStore)||void 0===t?void 0:t.messages)&&void 0!==e?e:[];return this._showHidden?i:i.filter(e=>!e.hidden)}_renderHiddenToggle(){var e,t;const i=null!==(e=null===(t=this._messageStore)||void 0===t?void 0:t.hiddenCount)&&void 0!==e?e:0,o=this._showHidden?"Stop showing hidden messages":i>0?`Show ${i} hidden message${1===i?"":"s"}`:"Show hidden messages (none here)";return Tl(tt||(tt=Pn`
+            `)),this._renderItemsWithDivider(d),this._renderNewMessagesIndicator(),g?"input-over":u?"input-warn":"",this._isTouchFirst()?"Message text. Press the send button or Ctrl+Enter to send.":"Message text. Press Enter to send, Shift+Enter for newline.",this._inputText,e=>{const t=e.target;this._inputText=t.value},this._onInputKeyDown,this._sending||!this.selectedId,h,p,()=>this._sendMessage(),this._sending||!this.selectedId||!this._inputText.trim())}_isTouchFirst(){var e,t;return"undefined"!=typeof window&&!(null===(e=(t=window).matchMedia)||void 0===e||!e.call(t,"(pointer: coarse)").matches)}_onInputKeyDown(e){"Enter"!==e.key||e.isComposing||229===e.keyCode||(this._isTouchFirst()?(e.ctrlKey||e.metaKey)&&(e.preventDefault(),this._sendMessage()):e.shiftKey||(e.preventDefault(),this._sendMessage()))}_visibleMessages(){var e,t;const i=null!==(e=null===(t=this._messageStore)||void 0===t?void 0:t.messages)&&void 0!==e?e:[];return this._showHidden?i:i.filter(e=>!e.hidden)}_renderHiddenToggle(){var e,t;const i=null!==(e=null===(t=this._messageStore)||void 0===t?void 0:t.hiddenCount)&&void 0!==e?e:0,o=this._showHidden?"Stop showing hidden messages":i>0?`Show ${i} hidden message${1===i?"":"s"}`:"Show hidden messages (none here)";return Tl(tt||(tt=Pn`
       <button
         class="header-action-btn hidden-toggle ${0}"
         title=${0}
@@ -3293,7 +3296,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
     .input-area {
       display: flex;
       align-items: flex-end;
-      padding: 8px 12px 12px;
+      padding: 8px 12px max(12px, var(--mc-bottom-clearance, 0px));
       border-top: 1px solid var(--divider-color, #e0e0e0);
       background: var(--input-bg);
       flex-shrink: 0;
@@ -5382,7 +5385,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
-        padding: 16px;
+        padding: 16px 16px max(16px, var(--mc-bottom-clearance, 0px));
         background: var(--primary-background-color, #fafafa);
       }
 
@@ -7039,7 +7042,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
-      padding: 12px;
+      padding: 12px 12px max(12px, var(--mc-bottom-clearance, 0px));
       background: var(--primary-background-color, #fafafa);
     }
 
@@ -7888,6 +7891,8 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
+        /* The card grid (.settings-grid) already has a 16px bottom margin. */
+        padding-bottom: max(0px, var(--mc-bottom-clearance, 0px) - 16px);
       }
 
       .settings-container::-webkit-scrollbar {
@@ -9276,12 +9281,30 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
         display: block;
         width: 100%;
         height: 100vh;
+        /* Home Assistant pads the box around a custom panel with its
+           --safe-area-inset-* values (an iPhone's clock area and home
+           indicator). Fill the height below the top padding, and pull the
+           bottom edge down over Home Assistant's bottom padding so the panel
+           reaches the screen edge without making the page scroll. The
+           message box and the scrolling areas then keep
+           --mc-bottom-clearance (below) as their bottom padding, so lists
+           scroll under the home indicator and the box stays clear of it.
+           Without these values both are 0. */
+        height: calc(100dvh - var(--safe-area-inset-top, 0px));
+        margin-bottom: calc(-1 * var(--safe-area-inset-bottom, 0px));
+        /* Space to keep under the message box and at the end of each list:
+           the bottom safe area less 14px (20px on a 34px iPhone inset), so
+           the box sits close to the home indicator line without reaching it.
+           0 where there is no bottom safe area; each area's own padding is
+           then used instead. */
+        --mc-bottom-clearance: max(0px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 14px);
       }
 
       .panel {
         display: flex;
         flex-direction: column;
         height: 100%;
+        overflow: hidden;
         background: var(--primary-background-color, #fafafa);
       }
 

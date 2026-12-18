@@ -11,9 +11,15 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 
 ### Changed
 
+- **On a phone, Enter starts a new line (#95).** Phone keyboards have no Shift+Enter, so there was no way to type a second line. Now the Enter key on a phone or tablet starts a new line, and you send with the send button (or Ctrl+Enter, or Cmd+Enter on Apple keyboards). On a computer, Enter still sends and Shift+Enter still starts a new line, also on laptops with a touch screen. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 - **Type filter buttons show the full node colour.** The coloured line on the type buttons in the chat list, the **Manage** window and the Nodes page now uses the same colour as the node icons, instead of a faded copy that looked darker.
 
 - **Chat icons are coloured by node type (#87).** In the chat list and in the **Manage** window, each contact's round icon now shows what kind of node it is: green for clients, orange for repeaters, purple for room servers and grey for sensors. These are the colours the Nodes page already uses. Channels now use the panel's main colour instead of orange, so they no longer look like repeaters. The filter buttons in the chat list and the **Manage** window have a lighter look to match, and the icon in a node's details window uses slightly darker shades of the same colours. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
+
+### Fixed
+
+- **The panel fits the iPhone screen (#93, #95).** In the Home Assistant app on an iPhone, the panel was taller than the screen, so you had to scroll to reach the message box. It now fits. Lists run all the way to the bottom edge, and the message box stays just above the bar you swipe to go home. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
+- **No more blank space under the Devices page or the spam filter card (#95).** On a phone you could scroll the Devices page past its end into empty space, and the spam filter card in Settings had a large empty area under it. Both now end where their content ends. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 
 ## [0.5.0] - 2026-12-11
 

@@ -221,6 +221,8 @@ export class SettingsPage extends LitElement {
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
+        /* The card grid (.settings-grid) already has a 16px bottom margin. */
+        padding-bottom: max(0px, var(--mc-bottom-clearance, 0px) - 16px);
       }
 
       .settings-container::-webkit-scrollbar {

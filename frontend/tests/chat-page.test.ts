@@ -1509,3 +1509,141 @@ describe('ChatPage UTF-8 byte counter and limit indicators', () => {
 });
 
 
+describe('ChatPage textarea Enter key behavior', () => {
+  it('sends on Enter on desktop, but not on Shift+Enter or IME composition', async () => {
+    const page = await mountChatPage({
+      selectedId: '0',
+      conversations: [makeChannel(0)],
+    });
+
+    const sendSpy = vi.spyOn(priv(page), '_sendMessage').mockImplementation(async () => {});
+    const textarea = page.shadowRoot!.querySelector('textarea')!;
+
+    // Shift+Enter -> newline (does not send)
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, cancelable: true }));
+    expect(sendSpy).not.toHaveBeenCalled();
+
+    // IME composing Enter -> does not send
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, cancelable: true }));
+    expect(sendSpy).not.toHaveBeenCalled();
+
+    // Safari's Enter that confirms an IME word: isComposing false, keyCode 229 -> does not send
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, cancelable: true }));
+    expect(sendSpy).not.toHaveBeenCalled();
+
+    // Plain Enter on desktop -> sends
+    const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    textarea.dispatchEvent(enterEvent);
+    expect(enterEvent.defaultPrevented).toBe(true);
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows Enter for newlines on mobile (pointer: coarse) and sends on Ctrl/Cmd+Enter', async () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      const page = await mountChatPage({
+        selectedId: '0',
+        conversations: [makeChannel(0)],
+      });
+      const sendSpy = vi.spyOn(priv(page), '_sendMessage').mockImplementation(async () => {});
+      const textarea = page.shadowRoot!.querySelector('textarea')!;
+
+      // Plain Enter on mobile -> does not preventDefault or send (inserts newline)
+      const mobileEnter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      textarea.dispatchEvent(mobileEnter);
+      expect(mobileEnter.defaultPrevented).toBe(false);
+      expect(sendSpy).not.toHaveBeenCalled();
+
+      // Ctrl+Enter on mobile -> sends
+      const ctrlEnter = new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, cancelable: true });
+      textarea.dispatchEvent(ctrlEnter);
+      expect(ctrlEnter.defaultPrevented).toBe(true);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+
+      // Cmd+Enter on mobile -> sends
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, cancelable: true }));
+      expect(sendSpy).toHaveBeenCalledTimes(2);
+
+      // Shift+Enter on mobile -> new line, no send
+      const shiftEnter = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, cancelable: true });
+      textarea.dispatchEvent(shiftEnter);
+      expect(shiftEnter.defaultPrevented).toBe(false);
+      expect(sendSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
+
+  it('keeps Enter to send on a touch-screen laptop whose main pointer is fine', async () => {
+    // A touch-screen laptop: touch points, but a mouse or trackpad as the
+    // main pointer. Both are set, since the test DOM ties them together.
+    const origTouch = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints');
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 10, configurable: true });
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(pointer: fine)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const page = await mountChatPage({
+        selectedId: '0',
+        conversations: [makeChannel(0)],
+      });
+      const sendSpy = vi.spyOn(priv(page), '_sendMessage').mockImplementation(async () => {});
+      const textarea = page.shadowRoot!.querySelector('textarea')!;
+
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      textarea.dispatchEvent(enter);
+      expect(enter.defaultPrevented).toBe(true);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      expect(textarea.getAttribute('aria-label')).toContain('Press Enter to send');
+    } finally {
+      window.matchMedia = origMatchMedia;
+      if (origTouch) Object.defineProperty(navigator, 'maxTouchPoints', origTouch);
+      else delete (navigator as unknown as Record<string, unknown>).maxTouchPoints;
+    }
+  });
+
+  it('tells screen readers how to send on a touch-first device', async () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const page = await mountChatPage({
+        selectedId: '0',
+        conversations: [makeChannel(0)],
+      });
+      const label = page.shadowRoot!.querySelector('textarea')!.getAttribute('aria-label')!;
+      expect(label).toContain('send button or Ctrl+Enter');
+      expect(label).not.toContain('Press Enter to send');
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
+});
+
