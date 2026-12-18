@@ -1648,18 +1648,33 @@ describe('ChatPage textarea Enter key behavior', () => {
 
   describe('message box height', () => {
     // happy-dom does no layout: model a textarea's content height as
-    // 26px of padding plus 20px per line, with `wrapLines` extra lines
-    // standing in for text re-wrapped at a narrower width.
+    // 26px of padding plus 20px per line, plus 14px for the counter row
+    // when `wrapped`, with `wrapLines` extra lines standing in for text
+    // re-wrapped at a narrower width. At height `auto` the box is one
+    // line (46px); there is no border.
     let wrapLines = 0;
     let observerCallbacks: Array<(entries: Array<{ contentRect: { width: number } }>) => void> = [];
     const proto = HTMLTextAreaElement.prototype;
+    const boxHeight = (ta: HTMLTextAreaElement) =>
+      ta.style.height && ta.style.height !== 'auto' ? parseFloat(ta.style.height) : 46;
 
     beforeEach(() => {
       wrapLines = 0;
       observerCallbacks = [];
       Object.defineProperty(proto, 'scrollHeight', {
         configurable: true,
-        get(this: HTMLTextAreaElement) { return 26 + 20 * (this.value.split('\n').length + wrapLines); },
+        get(this: HTMLTextAreaElement) {
+          const counterRow = this.classList.contains('wrapped') ? 14 : 0;
+          return 26 + 20 * (this.value.split('\n').length + wrapLines) + counterRow;
+        },
+      });
+      Object.defineProperty(proto, 'clientHeight', {
+        configurable: true,
+        get(this: HTMLTextAreaElement) { return boxHeight(this); },
+      });
+      Object.defineProperty(proto, 'offsetHeight', {
+        configurable: true,
+        get(this: HTMLTextAreaElement) { return boxHeight(this); },
       });
       vi.stubGlobal('ResizeObserver', class {
         constructor(cb: (entries: Array<{ contentRect: { width: number } }>) => void) { observerCallbacks.push(cb); }
@@ -1669,9 +1684,12 @@ describe('ChatPage textarea Enter key behavior', () => {
       vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0; });
     });
     afterEach(() => {
-      // happy-dom defines scrollHeight on Element.prototype only, so
-      // removing the override restores it.
-      delete (proto as unknown as Record<string, unknown>).scrollHeight;
+      // happy-dom defines these on Element.prototype or HTMLElement.prototype,
+      // not on HTMLTextAreaElement.prototype, so removing the overrides
+      // restores them.
+      for (const key of ['scrollHeight', 'clientHeight', 'offsetHeight']) {
+        delete (proto as unknown as Record<string, unknown>)[key];
+      }
       vi.unstubAllGlobals();
     });
 
@@ -1681,22 +1699,31 @@ describe('ChatPage textarea Enter key behavior', () => {
       const ta = page.shadowRoot!.querySelector('textarea')!;
       expect(ta.getAttribute('rows')).toBe('1');
       expect(ta.style.height).toBe('46px');
+      expect(ta.classList.contains('wrapped')).toBe(false);
+      // One line fits beside the counter.
+      p._inputText = 'one';
+      await page.updateComplete;
+      expect(ta.style.height).toBe('46px');
+      expect(ta.classList.contains('wrapped')).toBe(false);
+      // Three lines: full width, the counter on its own row below.
       p._inputText = 'one\ntwo\nthree';
       await page.updateComplete;
-      expect(ta.style.height).toBe('86px');
+      expect(ta.classList.contains('wrapped')).toBe(true);
+      expect(ta.style.height).toBe('100px');
       // The box gets narrower (phone turned, sidebar opened): one more
       // wrapped line, refitted without typing.
       expect(observerCallbacks.length).toBeGreaterThan(0);
       wrapLines = 1;
       observerCallbacks.forEach((cb) => cb([{ contentRect: { width: 200 } }]));
-      expect(ta.style.height).toBe('106px');
+      expect(ta.style.height).toBe('120px');
       wrapLines = 0;
-      // Cleared after a successful send: back to one line.
+      // Cleared after a successful send: back to one line, counter beside it.
       p._conversationResolved = true;
       await p._sendMessage();
       await page.updateComplete;
       expect(p._inputText).toBe('');
       expect(ta.style.height).toBe('46px');
+      expect(ta.classList.contains('wrapped')).toBe(false);
     });
 
     it('fits a newly drawn box to text typed before it was drawn', async () => {
@@ -1711,7 +1738,8 @@ describe('ChatPage textarea Enter key behavior', () => {
       await page.updateComplete;
       const ta = page.shadowRoot!.querySelector('textarea')!;
       expect(ta.value).toBe('one\ntwo');
-      expect(ta.style.height).toBe('66px');
+      expect(ta.classList.contains('wrapped')).toBe(true);
+      expect(ta.style.height).toBe('80px');
     });
   });
 

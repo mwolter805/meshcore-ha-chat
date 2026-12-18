@@ -319,7 +319,9 @@ export class ChatPage extends LitElement {
     .input-area textarea {
       flex: 1;
       /* Equal top and bottom padding centres a single line; the
-         character counter sits in the 64px kept clear on the right. */
+         character counter sits beside it in the 64px kept clear on the
+         right. Once the text wraps, .wrapped (set by _fitInputHeight)
+         gives the text the full width and the counter a row below it. */
       padding: 13px 64px 13px 14px;
       border: 1px solid var(--input-border);
       border-radius: 20px;
@@ -329,11 +331,17 @@ export class ChatPage extends LitElement {
       font-family: inherit;
       resize: none;
       outline: none;
-      max-height: 120px;
+      /* Four lines of text plus the counter row, then it scrolls. */
+      max-height: 124px;
       min-height: 40px;
       line-height: 1.4;
       transition: border-color 0.2s;
       box-sizing: border-box;
+    }
+
+    .input-area textarea.wrapped {
+      padding-right: 14px;
+      padding-bottom: 27px;
     }
 
     .input-area textarea:focus {
@@ -1196,12 +1204,19 @@ export class ChatPage extends LitElement {
   }
 
   /** Size the message box to its text: one line when empty, growing
-   *  line by line up to the CSS max-height (120px), after which it
-   *  scrolls. */
+   *  line by line up to the CSS max-height, after which it scrolls.
+   *  Text that does not fit on one line beside the character counter
+   *  gets the full width, with the counter on a row of its own below
+   *  (the `wrapped` class). */
   private _fitInputHeight() {
     const ta = this.shadowRoot?.querySelector('textarea');
     if (!ta) return;
+    // Measure in the one-line layout first: with rows="1" and an
+    // automatic height the box is exactly one line tall, so any
+    // overflow means the text wraps there.
+    ta.classList.remove('wrapped');
     ta.style.height = 'auto';
+    if (ta.scrollHeight > ta.clientHeight) ta.classList.add('wrapped');
     const border = ta.offsetHeight - ta.clientHeight;
     ta.style.height = `${ta.scrollHeight + border}px`;
   }
