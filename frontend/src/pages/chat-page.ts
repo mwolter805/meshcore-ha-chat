@@ -332,16 +332,18 @@ export class ChatPage extends LitElement {
       resize: none;
       outline: none;
       /* Four lines of text plus the counter row, then it scrolls. */
-      max-height: 124px;
+      max-height: 114px;
       min-height: 40px;
       line-height: 1.4;
       transition: border-color 0.2s;
       box-sizing: border-box;
     }
 
+    /* The counter (about 13px tall, 5px from the bottom) sits snug
+       under the last line: 5 + 13 + 2px gap. */
     .input-area textarea.wrapped {
       padding-right: 14px;
-      padding-bottom: 27px;
+      padding-bottom: 20px;
     }
 
     .input-area textarea:focus {
@@ -1213,10 +1215,12 @@ export class ChatPage extends LitElement {
     if (!ta) return;
     // Measure in the one-line layout first: with rows="1" and an
     // automatic height the box is exactly one line tall, so any
-    // overflow means the text wraps there.
+    // overflow means the text wraps there. Allow 1px: the line height
+    // is fractional (19.6px) and browsers round these to whole pixels,
+    // while a real second line adds about 20px.
     ta.classList.remove('wrapped');
     ta.style.height = 'auto';
-    if (ta.scrollHeight > ta.clientHeight) ta.classList.add('wrapped');
+    if (ta.scrollHeight > ta.clientHeight + 1) ta.classList.add('wrapped');
     const border = ta.offsetHeight - ta.clientHeight;
     ta.style.height = `${ta.scrollHeight + border}px`;
   }

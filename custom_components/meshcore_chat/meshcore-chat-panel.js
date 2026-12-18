@@ -3194,7 +3194,7 @@ let e,t,i,o,r,s,a,n,l,d,c,h,p,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,F,R,O,T,I,D,z,E,N,
                 <div class="empty-text">No messages yet</div>
                 <div class="empty-subtext">Be the first to send a message!</div>
               </div>
-            `)),this._renderItemsWithDivider(d),this._renderNewMessagesIndicator(),g?"input-over":u?"input-warn":"",this._touchFirst?"Message text. Press the send button or Ctrl+Enter to send.":"Message text. Press Enter to send, Shift+Enter for newline.",this._inputText,e=>{const t=e.target;this._inputText=t.value},this._onInputKeyDown,this._sending||!this.selectedId,p,h,()=>this._sendMessage(),this._sending||!this.selectedId||!this._inputText.trim())}_fitInputHeight(){var e;const t=null===(e=this.shadowRoot)||void 0===e?void 0:e.querySelector("textarea");if(!t)return;t.classList.remove("wrapped"),t.style.height="auto",t.scrollHeight>t.clientHeight&&t.classList.add("wrapped");const i=t.offsetHeight-t.clientHeight;t.style.height=`${t.scrollHeight+i}px`}_syncInputHeight(e){var t,i;const o=null!==(t=null===(i=this.shadowRoot)||void 0===i?void 0:i.querySelector("textarea"))&&void 0!==t?t:null;var r,s;o!==this._sizedInput?(null===(r=this._inputResizeObserver)||void 0===r||r.disconnect(),this._sizedInput=o,this._sizedInputWidth=-1,o&&"undefined"!=typeof ResizeObserver&&(null!==(s=this._inputResizeObserver)&&void 0!==s||(this._inputResizeObserver=new ResizeObserver(e=>{const t=Math.round(e[e.length-1].contentRect.width);t!==this._sizedInputWidth&&(this._sizedInputWidth=t,requestAnimationFrame(()=>this._fitInputHeight()))})),this._inputResizeObserver.observe(o)),o&&this._fitInputHeight()):e&&this._fitInputHeight()}_isTouchFirst(){var e,t;return"undefined"!=typeof window&&!(null===(e=(t=window).matchMedia)||void 0===e||!e.call(t,"(pointer: coarse)").matches)}_onInputKeyDown(e){"Enter"!==e.key||e.isComposing||229===e.keyCode||(this._isTouchFirst()?(e.ctrlKey||e.metaKey)&&(e.preventDefault(),this._sendMessage()):e.shiftKey||(e.preventDefault(),this._sendMessage()))}_visibleMessages(){var e,t;const i=null!==(e=null===(t=this._messageStore)||void 0===t?void 0:t.messages)&&void 0!==e?e:[];return this._showHidden?i:i.filter(e=>!e.hidden)}_renderHiddenToggle(){var e,t;const i=null!==(e=null===(t=this._messageStore)||void 0===t?void 0:t.hiddenCount)&&void 0!==e?e:0,o=this._showHidden?"Stop showing hidden messages":i>0?`Show ${i} hidden message${1===i?"":"s"}`:"Show hidden messages (none here)";return Fl(tt||(tt=Pn`
+            `)),this._renderItemsWithDivider(d),this._renderNewMessagesIndicator(),g?"input-over":u?"input-warn":"",this._touchFirst?"Message text. Press the send button or Ctrl+Enter to send.":"Message text. Press Enter to send, Shift+Enter for newline.",this._inputText,e=>{const t=e.target;this._inputText=t.value},this._onInputKeyDown,this._sending||!this.selectedId,p,h,()=>this._sendMessage(),this._sending||!this.selectedId||!this._inputText.trim())}_fitInputHeight(){var e;const t=null===(e=this.shadowRoot)||void 0===e?void 0:e.querySelector("textarea");if(!t)return;t.classList.remove("wrapped"),t.style.height="auto",t.scrollHeight>t.clientHeight+1&&t.classList.add("wrapped");const i=t.offsetHeight-t.clientHeight;t.style.height=`${t.scrollHeight+i}px`}_syncInputHeight(e){var t,i;const o=null!==(t=null===(i=this.shadowRoot)||void 0===i?void 0:i.querySelector("textarea"))&&void 0!==t?t:null;var r,s;o!==this._sizedInput?(null===(r=this._inputResizeObserver)||void 0===r||r.disconnect(),this._sizedInput=o,this._sizedInputWidth=-1,o&&"undefined"!=typeof ResizeObserver&&(null!==(s=this._inputResizeObserver)&&void 0!==s||(this._inputResizeObserver=new ResizeObserver(e=>{const t=Math.round(e[e.length-1].contentRect.width);t!==this._sizedInputWidth&&(this._sizedInputWidth=t,requestAnimationFrame(()=>this._fitInputHeight()))})),this._inputResizeObserver.observe(o)),o&&this._fitInputHeight()):e&&this._fitInputHeight()}_isTouchFirst(){var e,t;return"undefined"!=typeof window&&!(null===(e=(t=window).matchMedia)||void 0===e||!e.call(t,"(pointer: coarse)").matches)}_onInputKeyDown(e){"Enter"!==e.key||e.isComposing||229===e.keyCode||(this._isTouchFirst()?(e.ctrlKey||e.metaKey)&&(e.preventDefault(),this._sendMessage()):e.shiftKey||(e.preventDefault(),this._sendMessage()))}_visibleMessages(){var e,t;const i=null!==(e=null===(t=this._messageStore)||void 0===t?void 0:t.messages)&&void 0!==e?e:[];return this._showHidden?i:i.filter(e=>!e.hidden)}_renderHiddenToggle(){var e,t;const i=null!==(e=null===(t=this._messageStore)||void 0===t?void 0:t.hiddenCount)&&void 0!==e?e:0,o=this._showHidden?"Stop showing hidden messages":i>0?`Show ${i} hidden message${1===i?"":"s"}`:"Show hidden messages (none here)";return Fl(tt||(tt=Pn`
       <button
         class="header-action-btn hidden-toggle ${0}"
         title=${0}
@@ -3318,16 +3318,18 @@ let e,t,i,o,r,s,a,n,l,d,c,h,p,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,F,R,O,T,I,D,z,E,N,
       resize: none;
       outline: none;
       /* Four lines of text plus the counter row, then it scrolls. */
-      max-height: 124px;
+      max-height: 114px;
       min-height: 40px;
       line-height: 1.4;
       transition: border-color 0.2s;
       box-sizing: border-box;
     }
 
+    /* The counter (about 13px tall, 5px from the bottom) sits snug
+       under the last line: 5 + 13 + 2px gap. */
     .input-area textarea.wrapped {
       padding-right: 14px;
-      padding-bottom: 27px;
+      padding-bottom: 20px;
     }
 
     .input-area textarea:focus {

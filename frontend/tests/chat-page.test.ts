@@ -1648,11 +1648,14 @@ describe('ChatPage textarea Enter key behavior', () => {
 
   describe('message box height', () => {
     // happy-dom does no layout: model a textarea's content height as
-    // 26px of padding plus 20px per line, plus 14px for the counter row
+    // 26px of padding plus 20px per line, plus 7px for the counter row
     // when `wrapped`, with `wrapLines` extra lines standing in for text
     // re-wrapped at a narrower width. At height `auto` the box is one
     // line (46px); there is no border.
     let wrapLines = 0;
+    // A browser can report one line's scrollHeight 1px over its
+    // clientHeight when the line height is fractional.
+    let roundingExtra = 0;
     let observerCallbacks: Array<(entries: Array<{ contentRect: { width: number } }>) => void> = [];
     const proto = HTMLTextAreaElement.prototype;
     const boxHeight = (ta: HTMLTextAreaElement) =>
@@ -1660,12 +1663,13 @@ describe('ChatPage textarea Enter key behavior', () => {
 
     beforeEach(() => {
       wrapLines = 0;
+      roundingExtra = 0;
       observerCallbacks = [];
       Object.defineProperty(proto, 'scrollHeight', {
         configurable: true,
         get(this: HTMLTextAreaElement) {
-          const counterRow = this.classList.contains('wrapped') ? 14 : 0;
-          return 26 + 20 * (this.value.split('\n').length + wrapLines) + counterRow;
+          const counterRow = this.classList.contains('wrapped') ? 7 : 0;
+          return 26 + 20 * (this.value.split('\n').length + wrapLines) + counterRow + roundingExtra;
         },
       });
       Object.defineProperty(proto, 'clientHeight', {
@@ -1700,8 +1704,14 @@ describe('ChatPage textarea Enter key behavior', () => {
       expect(ta.getAttribute('rows')).toBe('1');
       expect(ta.style.height).toBe('46px');
       expect(ta.classList.contains('wrapped')).toBe(false);
-      // One line fits beside the counter.
+      // One line fits beside the counter, also when the browser rounds
+      // its height 1px over.
+      roundingExtra = 1;
       p._inputText = 'one';
+      await page.updateComplete;
+      expect(ta.classList.contains('wrapped')).toBe(false);
+      roundingExtra = 0;
+      p._inputText = 'one ';
       await page.updateComplete;
       expect(ta.style.height).toBe('46px');
       expect(ta.classList.contains('wrapped')).toBe(false);
@@ -1709,13 +1719,13 @@ describe('ChatPage textarea Enter key behavior', () => {
       p._inputText = 'one\ntwo\nthree';
       await page.updateComplete;
       expect(ta.classList.contains('wrapped')).toBe(true);
-      expect(ta.style.height).toBe('100px');
+      expect(ta.style.height).toBe('93px');
       // The box gets narrower (phone turned, sidebar opened): one more
       // wrapped line, refitted without typing.
       expect(observerCallbacks.length).toBeGreaterThan(0);
       wrapLines = 1;
       observerCallbacks.forEach((cb) => cb([{ contentRect: { width: 200 } }]));
-      expect(ta.style.height).toBe('120px');
+      expect(ta.style.height).toBe('113px');
       wrapLines = 0;
       // Cleared after a successful send: back to one line, counter beside it.
       p._conversationResolved = true;
@@ -1739,7 +1749,7 @@ describe('ChatPage textarea Enter key behavior', () => {
       const ta = page.shadowRoot!.querySelector('textarea')!;
       expect(ta.value).toBe('one\ntwo');
       expect(ta.classList.contains('wrapped')).toBe(true);
-      expect(ta.style.height).toBe('80px');
+      expect(ta.style.height).toBe('73px');
     });
   });
 
