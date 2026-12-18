@@ -213,10 +213,10 @@ export class NodesPage extends LitElement {
 
     /* Inactive L2 left-edge accent — same alpha as the active border
        below for a clean active/inactive transition. */
-    .l2-btn.clients      { border-left: 2px solid rgba(var(--rgb-client-color), 0.5); }
-    .l2-btn.repeaters    { border-left: 2px solid rgba(var(--rgb-repeater-color), 0.5); }
-    .l2-btn.room_servers { border-left: 2px solid rgba(var(--rgb-room-server-color), 0.5); }
-    .l2-btn.sensors      { border-left: 2px solid rgba(var(--rgb-sensor-color), 0.5); }
+    .l2-btn.clients      { border-left: 2px solid var(--client-color); }
+    .l2-btn.repeaters    { border-left: 2px solid var(--repeater-color); }
+    .l2-btn.room_servers { border-left: 2px solid var(--room-server-color); }
+    .l2-btn.sensors      { border-left: 2px solid var(--sensor-color); }
 
     /* When active, normalize the left edge back to 1px so the filled
        button doesn't have a chunkier left border than its other edges. */
@@ -229,22 +229,22 @@ export class NodesPage extends LitElement {
     .l2-btn.active.clients {
       background: var(--client-color-bg);
       color: var(--client-color);
-      border-color: rgba(var(--rgb-client-color), 0.5);
+      border-color: var(--client-color);
     }
     .l2-btn.active.repeaters {
       background: var(--repeater-color-bg);
       color: var(--repeater-color);
-      border-color: rgba(var(--rgb-repeater-color), 0.5);
+      border-color: var(--repeater-color);
     }
     .l2-btn.active.room_servers {
       background: var(--room-server-color-bg);
       color: var(--room-server-color);
-      border-color: rgba(var(--rgb-room-server-color), 0.5);
+      border-color: var(--room-server-color);
     }
     .l2-btn.active.sensors {
       background: var(--sensor-color-bg);
       color: var(--sensor-color);
-      border-color: rgba(var(--rgb-sensor-color), 0.5);
+      border-color: var(--sensor-color);
     }
 
     .l2-count {

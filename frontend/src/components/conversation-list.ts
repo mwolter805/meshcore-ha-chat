@@ -117,32 +117,32 @@ export class ConversationList extends LitElement {
       color: var(--primary-color, #03a9f4);
     }
 
-    .type-bar .filter-btn.client { border-left: 2px solid rgba(var(--rgb-client-color), 0.5) }
-    .type-bar .filter-btn.repeater { border-left: 2px solid rgba(var(--rgb-repeater-color), 0.5) }
-    .type-bar .filter-btn.room_server { border-left: 2px solid rgba(var(--rgb-room-server-color), 0.5) }
-    .type-bar .filter-btn.sensor { border-left: 2px solid rgba(var(--rgb-sensor-color), 0.5) }
+    .type-bar .filter-btn.client { border-left: 2px solid var(--client-color) }
+    .type-bar .filter-btn.repeater { border-left: 2px solid var(--repeater-color) }
+    .type-bar .filter-btn.room_server { border-left: 2px solid var(--room-server-color) }
+    .type-bar .filter-btn.sensor { border-left: 2px solid var(--sensor-color) }
 
     .type-bar .filter-btn.active { border-left-width: 1px; }
 
     .type-bar .filter-btn.active.client {
       background: var(--client-color-bg);
       color: var(--client-color);
-      border-color: rgba(var(--rgb-client-color), 0.5);
+      border-color: var(--client-color);
     }
     .type-bar .filter-btn.active.repeater {
       background: var(--repeater-color-bg);
       color: var(--repeater-color);
-      border-color: rgba(var(--rgb-repeater-color), 0.5);
+      border-color: var(--repeater-color);
     }
     .type-bar .filter-btn.active.room_server {
       background: var(--room-server-color-bg);
       color: var(--room-server-color);
-      border-color: rgba(var(--rgb-room-server-color), 0.5);
+      border-color: var(--room-server-color);
     }
     .type-bar .filter-btn.active.sensor {
       background: var(--sensor-color-bg);
       color: var(--sensor-color);
-      border-color: rgba(var(--rgb-sensor-color), 0.5);
+      border-color: var(--sensor-color);
     }
 
     .conversation-list {

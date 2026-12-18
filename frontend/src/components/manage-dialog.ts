@@ -230,10 +230,10 @@ export class ManageDialog extends LitElement {
       align-items: center;
     }
 
-    .filter-chip.client { border-left: 2px solid rgba(var(--rgb-client-color), 0.5); }
-    .filter-chip.repeater { border-left: 2px solid rgba(var(--rgb-repeater-color), 0.5); }
-    .filter-chip.room_server { border-left: 2px solid rgba(var(--rgb-room-server-color), 0.5); }
-    .filter-chip.sensor { border-left: 2px solid rgba(var(--rgb-sensor-color), 0.5); }
+    .filter-chip.client { border-left: 2px solid var(--client-color); }
+    .filter-chip.repeater { border-left: 2px solid var(--repeater-color); }
+    .filter-chip.room_server { border-left: 2px solid var(--room-server-color); }
+    .filter-chip.sensor { border-left: 2px solid var(--sensor-color); }
 
     .filter-chip:hover {
       color: var(--primary-text-color, #fff);
@@ -249,22 +249,22 @@ export class ManageDialog extends LitElement {
     .filter-chip.active.client {
       background: var(--client-color-bg);
       color: var(--client-color);
-      border-color: rgba(var(--rgb-client-color), 0.5);
+      border-color: var(--client-color);
     }
     .filter-chip.active.repeater {
       background: var(--repeater-color-bg);
       color: var(--repeater-color);
-      border-color: rgba(var(--rgb-repeater-color), 0.5);
+      border-color: var(--repeater-color);
     }
     .filter-chip.active.room_server {
       background: var(--room-server-color-bg);
       color: var(--room-server-color);
-      border-color: rgba(var(--rgb-room-server-color), 0.5);
+      border-color: var(--room-server-color);
     }
     .filter-chip.active.sensor {
       background: var(--sensor-color-bg);
       color: var(--sensor-color);
-      border-color: rgba(var(--rgb-sensor-color), 0.5);
+      border-color: var(--sensor-color);
     }
 
     .filter-chip .count {
