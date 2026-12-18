@@ -194,9 +194,11 @@ export class ChatPage extends LitElement {
    *  removed while the page is open. */
   @state() private _touchFirst = false;
   private _stopPointerWatch: (() => void) | null = null;
-  /** Refits the message box when the window changes size (a phone
-   *  turned sideways re-wraps the text). */
-  private readonly _onWindowResize = () => this._fitInputHeight();
+  /** The message box last sized, its width then, and the observer that
+   *  refits it when that width changes (see `_syncInputHeight`). */
+  private _sizedInput: HTMLTextAreaElement | null = null;
+  private _sizedInputWidth = -1;
+  private _inputResizeObserver: ResizeObserver | null = null;
   @state() private _narrowShowMessages = false;
   @state() private _manageOpen = false;
   // Tab the manage dialog opens on: 'contacts' from the list's Manage
@@ -754,7 +756,6 @@ export class ChatPage extends LitElement {
     });
     this._touchFirst = pointer.matches;
     this._stopPointerWatch = pointer.stop;
-    window.addEventListener('resize', this._onWindowResize);
   }
 
   disconnectedCallback() {
@@ -780,17 +781,13 @@ export class ChatPage extends LitElement {
     this._stopMediaWatch = null;
     this._stopPointerWatch?.();
     this._stopPointerWatch = null;
-    window.removeEventListener('resize', this._onWindowResize);
+    this._inputResizeObserver?.disconnect();
+    this._inputResizeObserver = null;
+    this._sizedInput = null;
   }
 
   updated(changedProperties: Map<string, unknown>) {
-    if (
-      changedProperties.has('_inputText') ||
-      changedProperties.has('selectedId') ||
-      changedProperties.has('_viewportNarrow')
-    ) {
-      this._fitInputHeight();
-    }
+    this._syncInputHeight(changedProperties.has('_inputText'));
     if (changedProperties.has('hass') && this.hass) this._startFailureRelay();
     if (changedProperties.has('hass') && this.hass && this._messageStore) {
       this._messageStore.setHass(this.hass);
@@ -1194,15 +1191,9 @@ export class ChatPage extends LitElement {
     `;
   }
 
-  /**
-   * True when the main pointer is a finger, as on a phone or tablet. A
-   * laptop with a touch screen keeps its mouse or trackpad as the main
-   * pointer, so Enter still sends there.
-   */
   /** Size the message box to its text: one line when empty, growing
    *  line by line up to the CSS max-height (120px), after which it
-   *  scrolls. Runs whenever the text changes, including when it is
-   *  cleared after sending. */
+   *  scrolls. */
   private _fitInputHeight() {
     const ta = this.shadowRoot?.querySelector('textarea');
     if (!ta) return;
@@ -1211,6 +1202,38 @@ export class ChatPage extends LitElement {
     ta.style.height = `${ta.scrollHeight + border}px`;
   }
 
+  /** Fit the message box when its text changes or a new box is drawn
+   *  (the narrow layout, Back and the conversation loading all draw a
+   *  fresh one, which keeps the typed text), and watch the box's width
+   *  so a rotated phone or an opened sidebar re-wraps it. */
+  private _syncInputHeight(textChanged: boolean) {
+    const ta = this.shadowRoot?.querySelector('textarea') ?? null;
+    if (ta !== this._sizedInput) {
+      this._inputResizeObserver?.disconnect();
+      this._sizedInput = ta;
+      this._sizedInputWidth = -1;
+      if (ta && typeof ResizeObserver !== 'undefined') {
+        this._inputResizeObserver ??= new ResizeObserver((entries) => {
+          const width = Math.round(entries[entries.length - 1].contentRect.width);
+          if (width === this._sizedInputWidth) return;
+          this._sizedInputWidth = width;
+          // Next frame: changing the box's height inside the observer's
+          // own callback would report a resize loop.
+          requestAnimationFrame(() => this._fitInputHeight());
+        });
+        this._inputResizeObserver.observe(ta);
+      }
+      if (ta) this._fitInputHeight();
+    } else if (textChanged) {
+      this._fitInputHeight();
+    }
+  }
+
+  /**
+   * True when the main pointer is a finger, as on a phone or tablet. A
+   * laptop with a touch screen keeps its mouse or trackpad as the main
+   * pointer, so Enter still sends there.
+   */
   private _isTouchFirst(): boolean {
     return typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
   }
