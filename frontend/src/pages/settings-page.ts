@@ -221,7 +221,7 @@ export class SettingsPage extends LitElement {
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
-        padding-bottom: env(safe-area-inset-bottom, 0px);
+        padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
       }
 
       .settings-container::-webkit-scrollbar {

@@ -145,7 +145,7 @@ export class DevicesPage extends LitElement {
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
-        padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+        padding: 16px 16px calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
         background: var(--primary-background-color, #fafafa);
       }
 

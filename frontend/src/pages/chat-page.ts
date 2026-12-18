@@ -290,7 +290,7 @@ export class ChatPage extends LitElement {
     .input-area {
       display: flex;
       align-items: flex-end;
-      padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+      padding: 8px 12px calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
       border-top: 1px solid var(--divider-color, #e0e0e0);
       background: var(--input-bg);
       flex-shrink: 0;

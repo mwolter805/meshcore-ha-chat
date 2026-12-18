@@ -340,7 +340,7 @@ export class NodesPage extends LitElement {
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
-      padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+      padding: 12px 12px calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
       background: var(--primary-background-color, #fafafa);
     }
 

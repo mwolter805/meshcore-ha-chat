@@ -104,10 +104,16 @@ export class MeshCorePanel extends LitElement {
         display: block;
         width: 100%;
         height: 100vh;
-        /* Run to the bottom edge. The message box and the scrolling areas
-           add the bottom safe area (an iPhone's home indicator) as padding,
-           so lists scroll under it and the box stays clear of it. */
-        height: calc(100dvh - env(safe-area-inset-top, 0px));
+        /* Home Assistant pads the box around a custom panel with its
+           --safe-area-inset-* values (an iPhone's clock area and home
+           indicator). Fill the height below the top padding, and pull the
+           bottom edge down over Home Assistant's bottom padding so the panel
+           reaches the screen edge without making the page scroll. The
+           message box and the scrolling areas add the bottom inset back as
+           their own padding, so lists scroll under the home indicator and
+           the box stays clear of it. Without these values both are 0. */
+        height: calc(100dvh - var(--safe-area-inset-top, 0px));
+        margin-bottom: calc(-1 * var(--safe-area-inset-bottom, 0px));
       }
 
       .panel {

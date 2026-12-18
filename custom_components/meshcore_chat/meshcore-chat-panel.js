@@ -1477,7 +1477,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
-      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
     }
 
     .conversation-list::-webkit-scrollbar {
@@ -2952,7 +2952,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
-      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
     }
 
     .results::-webkit-scrollbar {
@@ -3296,7 +3296,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
     .input-area {
       display: flex;
       align-items: flex-end;
-      padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+      padding: 8px 12px calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
       border-top: 1px solid var(--divider-color, #e0e0e0);
       background: var(--input-bg);
       flex-shrink: 0;
@@ -5385,7 +5385,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
-        padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+        padding: 16px 16px calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
         background: var(--primary-background-color, #fafafa);
       }
 
@@ -7042,7 +7042,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
-      padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+      padding: 12px 12px calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
       background: var(--primary-background-color, #fafafa);
     }
 
@@ -7891,7 +7891,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
-        padding-bottom: env(safe-area-inset-bottom, 0px);
+        padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
       }
 
       .settings-container::-webkit-scrollbar {
@@ -9280,10 +9280,16 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
         display: block;
         width: 100%;
         height: 100vh;
-        /* Run to the bottom edge. The message box and the scrolling areas
-           add the bottom safe area (an iPhone's home indicator) as padding,
-           so lists scroll under it and the box stays clear of it. */
-        height: calc(100dvh - env(safe-area-inset-top, 0px));
+        /* Home Assistant pads the box around a custom panel with its
+           --safe-area-inset-* values (an iPhone's clock area and home
+           indicator). Fill the height below the top padding, and pull the
+           bottom edge down over Home Assistant's bottom padding so the panel
+           reaches the screen edge without making the page scroll. The
+           message box and the scrolling areas add the bottom inset back as
+           their own padding, so lists scroll under the home indicator and
+           the box stays clear of it. Without these values both are 0. */
+        height: calc(100dvh - var(--safe-area-inset-top, 0px));
+        margin-bottom: calc(-1 * var(--safe-area-inset-bottom, 0px));
       }
 
       .panel {
