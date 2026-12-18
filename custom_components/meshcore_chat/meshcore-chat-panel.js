@@ -3323,8 +3323,9 @@ let e,t,i,o,r,s,a,n,l,d,c,h,p,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,R,O,F,T,I,D,z,E,N,
       font-family: inherit;
       resize: none;
       outline: none;
-      /* Four lines of text plus the counter row, then it scrolls. */
-      max-height: 114px;
+      /* Four lines of text plus the counter row (113.4px), with 2.6px
+         to spare, then it scrolls. */
+      max-height: 116px;
       min-height: 40px;
       line-height: 1.4;
       transition: border-color 0.2s;

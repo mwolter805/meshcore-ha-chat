@@ -346,8 +346,9 @@ export class ChatPage extends LitElement {
       font-family: inherit;
       resize: none;
       outline: none;
-      /* Four lines of text plus the counter row, then it scrolls. */
-      max-height: 114px;
+      /* Four lines of text plus the counter row (113.4px), with 2.6px
+         to spare, then it scrolls. */
+      max-height: 116px;
       min-height: 40px;
       line-height: 1.4;
       transition: border-color 0.2s;
