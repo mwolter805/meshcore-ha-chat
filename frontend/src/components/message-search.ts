@@ -149,6 +149,7 @@ export class MessageSearch extends LitElement {
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
     }
 
     .results::-webkit-scrollbar {

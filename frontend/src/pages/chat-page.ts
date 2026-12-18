@@ -290,7 +290,7 @@ export class ChatPage extends LitElement {
     .input-area {
       display: flex;
       align-items: flex-end;
-      padding: 8px 12px 12px;
+      padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px));
       border-top: 1px solid var(--divider-color, #e0e0e0);
       background: var(--input-bg);
       flex-shrink: 0;
@@ -1143,7 +1143,9 @@ export class ChatPage extends LitElement {
           <textarea
             enterkeyhint="enter"
             placeholder="Type a message..."
-            aria-label="Message text. Press Enter to send, Shift+Enter for newline."
+            aria-label=${this._isTouchFirst()
+              ? 'Message text. Press the send button or Ctrl+Enter to send.'
+              : 'Message text. Press Enter to send, Shift+Enter for newline.'}
             .value=${this._inputText}
             @input=${(e: Event) => {
               const ta = e.target as HTMLTextAreaElement;
@@ -1166,19 +1168,21 @@ export class ChatPage extends LitElement {
     `;
   }
 
+  /**
+   * True when the main pointer is a finger, as on a phone or tablet. A
+   * laptop with a touch screen keeps its mouse or trackpad as the main
+   * pointer, so Enter still sends there.
+   */
+  private _isTouchFirst(): boolean {
+    return typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+  }
 
   /** Process when a key is pressed while in the input textarea. */
   private _onInputKeyDown(e: KeyboardEvent) {
     // e.isComposing for IME support
     if (e.key !== 'Enter' || e.isComposing) return;
 
-    // Detect touch screen first devices.
-    const isMobile =
-      typeof window !== 'undefined' &&
-      (window.matchMedia?.('(pointer: coarse)').matches ||
-        navigator.maxTouchPoints > 0);
-
-    if (isMobile) {
+    if (this._isTouchFirst()) {
       // On mobile virtual keyboards, Enter inserts a newline;
       // Also add support for Ctrl/Cmd+Enter to still send for the few physical keyboard users.
       if (e.ctrlKey || e.metaKey) {
@@ -1194,7 +1198,6 @@ export class ChatPage extends LitElement {
       this._sendMessage();
     }
   }
-
 
   /** Loaded messages to show: hidden ones only while the eye button is on. */
   private _visibleMessages() {

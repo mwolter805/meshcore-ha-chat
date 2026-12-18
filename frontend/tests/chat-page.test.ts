@@ -1570,5 +1570,66 @@ describe('ChatPage textarea Enter key behavior', () => {
       window.matchMedia = origMatchMedia;
     }
   });
+
+  it('keeps Enter to send on a touch-screen laptop whose main pointer is fine', async () => {
+    // A touch-screen laptop: touch points, but a mouse or trackpad as the
+    // main pointer. Both are set, since the test DOM ties them together.
+    const origTouch = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints');
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 10, configurable: true });
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(pointer: fine)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const page = await mountChatPage({
+        selectedId: '0',
+        conversations: [makeChannel(0)],
+      });
+      const sendSpy = vi.spyOn(priv(page), '_sendMessage').mockImplementation(async () => {});
+      const textarea = page.shadowRoot!.querySelector('textarea')!;
+
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      textarea.dispatchEvent(enter);
+      expect(enter.defaultPrevented).toBe(true);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      expect(textarea.getAttribute('aria-label')).toContain('Press Enter to send');
+    } finally {
+      window.matchMedia = origMatchMedia;
+      if (origTouch) Object.defineProperty(navigator, 'maxTouchPoints', origTouch);
+      else delete (navigator as unknown as Record<string, unknown>).maxTouchPoints;
+    }
+  });
+
+  it('tells screen readers how to send on a touch-first device', async () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const page = await mountChatPage({
+        selectedId: '0',
+        conversations: [makeChannel(0)],
+      });
+      const label = page.shadowRoot!.querySelector('textarea')!.getAttribute('aria-label')!;
+      expect(label).toContain('send button or Ctrl+Enter');
+      expect(label).not.toContain('Press Enter to send');
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });
 

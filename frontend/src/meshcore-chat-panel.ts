@@ -104,7 +104,10 @@ export class MeshCorePanel extends LitElement {
         display: block;
         width: 100%;
         height: 100vh;
-        height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+        /* Run to the bottom edge. The message box and the scrolling areas
+           add the bottom safe area (an iPhone's home indicator) as padding,
+           so lists scroll under it and the box stays clear of it. */
+        height: calc(100dvh - env(safe-area-inset-top, 0px));
       }
 
       .panel {
@@ -112,7 +115,6 @@ export class MeshCorePanel extends LitElement {
         flex-direction: column;
         height: 100%;
         overflow: hidden;
-        contain: size layout;
         background: var(--primary-background-color, #fafafa);
       }
 
