@@ -104,12 +104,15 @@ export class MeshCorePanel extends LitElement {
         display: block;
         width: 100%;
         height: 100vh;
+        height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
       }
 
       .panel {
         display: flex;
         flex-direction: column;
         height: 100%;
+        overflow: hidden;
+        contain: size layout;
         background: var(--primary-background-color, #fafafa);
       }
 

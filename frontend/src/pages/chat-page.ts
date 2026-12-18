@@ -1141,6 +1141,7 @@ export class ChatPage extends LitElement {
       <div class="input-area ${isOverLimit ? 'input-over' : isNearLimit ? 'input-warn' : ''}">
         <div class="textarea-wrap">
           <textarea
+            enterkeyhint="enter"
             placeholder="Type a message..."
             aria-label="Message text. Press Enter to send, Shift+Enter for newline."
             .value=${this._inputText}
@@ -1148,12 +1149,7 @@ export class ChatPage extends LitElement {
               const ta = e.target as HTMLTextAreaElement;
               this._inputText = ta.value;
             }}
-            @keydown=${(e: KeyboardEvent) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                this._sendMessage();
-              }
-            }}
+            @keydown=${this._onInputKeyDown}
             ?disabled=${this._sending || !this.selectedId}></textarea>
           <div class="char-counter">${usedBytes}/${maxBytes}</div>
         </div>
@@ -1169,6 +1165,36 @@ export class ChatPage extends LitElement {
       </div>
     `;
   }
+
+
+  /** Process when a key is pressed while in the input textarea. */
+  private _onInputKeyDown(e: KeyboardEvent) {
+    // e.isComposing for IME support
+    if (e.key !== 'Enter' || e.isComposing) return;
+
+    // Detect touch screen first devices.
+    const isMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches ||
+        navigator.maxTouchPoints > 0);
+
+    if (isMobile) {
+      // On mobile virtual keyboards, Enter inserts a newline;
+      // Also add support for Ctrl/Cmd+Enter to still send for the few physical keyboard users.
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        this._sendMessage();
+      }
+      return;
+    }
+
+    // On desktop, Enter sends and Shift+Enter inserts a newline.
+    if (!e.shiftKey) {
+      e.preventDefault();
+      this._sendMessage();
+    }
+  }
+
 
   /** Loaded messages to show: hidden ones only while the eye button is on. */
   private _visibleMessages() {

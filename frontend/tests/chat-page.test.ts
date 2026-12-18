@@ -1509,3 +1509,66 @@ describe('ChatPage UTF-8 byte counter and limit indicators', () => {
 });
 
 
+describe('ChatPage textarea Enter key behavior', () => {
+  it('sends on Enter on desktop, but not on Shift+Enter or IME composition', async () => {
+    const page = await mountChatPage({
+      selectedId: '0',
+      conversations: [makeChannel(0)],
+    });
+
+    const sendSpy = vi.spyOn(priv(page), '_sendMessage').mockImplementation(async () => {});
+    const textarea = page.shadowRoot!.querySelector('textarea')!;
+
+    // Shift+Enter -> newline (does not send)
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, cancelable: true }));
+    expect(sendSpy).not.toHaveBeenCalled();
+
+    // IME composing Enter -> does not send
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, cancelable: true }));
+    expect(sendSpy).not.toHaveBeenCalled();
+
+    // Plain Enter on desktop -> sends
+    const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    textarea.dispatchEvent(enterEvent);
+    expect(enterEvent.defaultPrevented).toBe(true);
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows Enter for newlines on mobile (pointer: coarse) and sends on Ctrl/Cmd+Enter', async () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      const page = await mountChatPage({
+        selectedId: '0',
+        conversations: [makeChannel(0)],
+      });
+      const sendSpy = vi.spyOn(priv(page), '_sendMessage').mockImplementation(async () => {});
+      const textarea = page.shadowRoot!.querySelector('textarea')!;
+
+      // Plain Enter on mobile -> does not preventDefault or send (inserts newline)
+      const mobileEnter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      textarea.dispatchEvent(mobileEnter);
+      expect(mobileEnter.defaultPrevented).toBe(false);
+      expect(sendSpy).not.toHaveBeenCalled();
+
+      // Ctrl+Enter on mobile -> sends
+      const ctrlEnter = new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, cancelable: true });
+      textarea.dispatchEvent(ctrlEnter);
+      expect(ctrlEnter.defaultPrevented).toBe(true);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
+});
+

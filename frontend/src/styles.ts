@@ -7,7 +7,7 @@ export const panelStyles = css`
   :host {
     display: block;
     width: 100%;
-    height: 100vh;
+    height: 100%;
     --chat-bg: var(--chat-card-bg, var(--card-background-color, #fff));
     --bubble-incoming-bg: var(
       --chat-card-bubble-incoming-bg,
