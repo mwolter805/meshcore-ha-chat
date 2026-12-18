@@ -3304,7 +3304,9 @@ let e,t,i,o,r,s,a,n,l,d,c,h,p,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,R,F,O,T,I,D,z,E,N,
 
     .input-area textarea {
       flex: 1;
-      padding: 10px 64px 16px 14px;
+      /* Equal top and bottom padding centres a single line; the
+         character counter sits in the 64px kept clear on the right. */
+      padding: 13px 64px 13px 14px;
       border: 1px solid var(--input-border);
       border-radius: 20px;
       background: var(--chat-bg);
