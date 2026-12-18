@@ -1753,6 +1753,33 @@ describe('ChatPage textarea Enter key behavior', () => {
     });
   });
 
+  it('drops the home-indicator space under the message box while the keyboard is up', async () => {
+    let onResize: (() => void) | null = null;
+    const vv = {
+      height: window.innerHeight,
+      addEventListener: vi.fn((_t: string, h: () => void) => { onResize = h; }),
+      removeEventListener: vi.fn(),
+    };
+    vi.stubGlobal('visualViewport', vv);
+    try {
+      const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+      const area = () => page.shadowRoot!.querySelector('.input-area')!;
+      expect(area().classList.contains('keyboard-open')).toBe(false);
+      // The keyboard opens: the visible area shrinks well below the page.
+      vv.height = window.innerHeight - 300;
+      onResize!();
+      await page.updateComplete;
+      expect(area().classList.contains('keyboard-open')).toBe(true);
+      // It closes again.
+      vv.height = window.innerHeight;
+      onResize!();
+      await page.updateComplete;
+      expect(area().classList.contains('keyboard-open')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('updates the spoken label when the main pointer changes while open', async () => {
     const origMatchMedia = window.matchMedia;
     const pointerHandlers: Array<(e: { matches: boolean }) => void> = [];

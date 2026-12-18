@@ -199,6 +199,15 @@ export class ChatPage extends LitElement {
   private _sizedInput: HTMLTextAreaElement | null = null;
   private _sizedInputWidth = -1;
   private _inputResizeObserver: ResizeObserver | null = null;
+  /** True while an on-screen keyboard is up: the visible area
+   *  (visualViewport) is much shorter than the page's own viewport. */
+  @state() private _keyboardOpen = false;
+  private readonly _onVisualViewportResize = () => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const layoutHeight = Math.max(window.innerHeight, document.documentElement.clientHeight);
+    this._keyboardOpen = layoutHeight - vv.height > 150;
+  };
   @state() private _narrowShowMessages = false;
   @state() private _manageOpen = false;
   // Tab the manage dialog opens on: 'contacts' from the list's Manage
@@ -304,6 +313,12 @@ export class ChatPage extends LitElement {
       border-top: 1px solid var(--divider-color, #e0e0e0);
       background: var(--input-bg);
       flex-shrink: 0;
+    }
+
+    /* The on-screen keyboard covers the home indicator, so the space
+       kept for it is not needed: match the 8px above the box. */
+    .input-area.keyboard-open {
+      padding-bottom: 8px;
     }
 
     /* A div to wrap the textarea so elements can be positioned over it
@@ -770,6 +785,8 @@ export class ChatPage extends LitElement {
     this._stopPointerWatch = pointer.stop;
     // Re-attached without a re-render: watch the existing box again.
     if (this.hasUpdated) this._syncInputHeight(false);
+    window.visualViewport?.addEventListener('resize', this._onVisualViewportResize);
+    this._onVisualViewportResize();
   }
 
   disconnectedCallback() {
@@ -797,6 +814,7 @@ export class ChatPage extends LitElement {
     this._stopPointerWatch = null;
     this._inputResizeObserver?.disconnect();
     this._inputResizeObserver = null;
+    window.visualViewport?.removeEventListener('resize', this._onVisualViewportResize);
     this._sizedInput = null;
   }
 
@@ -1174,7 +1192,7 @@ export class ChatPage extends LitElement {
         ${this._renderItemsWithDivider(renderItems)}
         ${this._renderNewMessagesIndicator()}
       </div>
-      <div class="input-area ${isOverLimit ? 'input-over' : isNearLimit ? 'input-warn' : ''}">
+      <div class="input-area ${isOverLimit ? 'input-over' : isNearLimit ? 'input-warn' : ''} ${this._keyboardOpen ? 'keyboard-open' : ''}">
         <div class="textarea-wrap">
           <textarea
             rows="1"
