@@ -261,7 +261,7 @@ describe('opening a conversation from a notification link', () => {
   };
 
   async function mountPanel(f: Fake): Promise<Panel> {
-    const panel = document.createElement('meshcore-chat-panel') as Panel;
+    const panel = document.createElement('meshcore-chat-panel') as unknown as Panel;
     panel.hass = f.hass;
     document.body.appendChild(panel);
     for (let i = 0; i < 6; i++) await settle(panel);

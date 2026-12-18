@@ -50,13 +50,7 @@ export class NotificationsCard extends LitElement {
         line-height: 1.4;
       }
       .row { margin-bottom: 12px; }
-      .row label.title {
-        display: block;
-        font-size: 13px;
-        color: var(--primary-text-color);
-        margin-bottom: 4px;
-      }
-      .row select { width: 100%; max-width: 320px; font: inherit; padding: 4px; }
+      .row .form-select { max-width: 320px; }
       .check { display: flex; align-items: flex-start; font-size: 13px; }
       .check input { margin: 2px 8px 0 0; }
       .error { color: var(--error-color, #db4437); font-size: 12px; }
@@ -118,8 +112,8 @@ export class NotificationsCard extends LitElement {
           </div>
         ` : html`
           <div class="row">
-            <label class="title" for="notify-phone">Send notifications to</label>
-            <select id="notify-phone" ?disabled=${this._busy}
+            <label class="form-label" for="notify-phone">Send notifications to</label>
+            <select id="notify-phone" class="form-select" ?disabled=${this._busy}
               @change=${(e: Event) => this._save({ service: (e.target as HTMLSelectElement).value || null })}>
               <option value="" ?selected=${!s.service}>No phone (notifications off)</option>
               ${s.phones.map((p) => html`

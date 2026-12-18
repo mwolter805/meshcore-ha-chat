@@ -118,7 +118,24 @@ export class ConversationBell extends LitElement {
     .check { width: 16px; margin-right: 8px; text-align: center; }
     .phone { padding: 4px 16px 8px; }
     .phone label { display: block; font-size: 12px; color: var(--secondary-text-color); margin-bottom: 4px; }
-    .phone select { width: 100%; font: inherit; padding: 4px; }
+    /* Same look as the panel's shared .form-select. */
+    .phone select {
+      width: 100%;
+      height: 39px;
+      padding: 10px 12px;
+      border: 1px solid var(--input-border, var(--divider-color, #e0e0e0));
+      border-radius: 6px;
+      background: var(--input-bg, var(--card-background-color, #fff));
+      color: var(--primary-text-color);
+      font-size: 13px;
+      font-family: inherit;
+      line-height: normal;
+      box-sizing: border-box;
+      outline: none;
+    }
+    .phone select:focus { border-color: var(--primary-color, #03a9f4); }
+    .phone select:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    .phone select:disabled { opacity: 0.5; cursor: not-allowed; }
     .note, .error { padding: 4px 16px 8px; font-size: 12px; }
     .note { color: var(--secondary-text-color); }
     .error { color: var(--error-color, #db4437); }
