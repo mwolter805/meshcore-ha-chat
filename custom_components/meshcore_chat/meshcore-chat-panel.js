@@ -1477,7 +1477,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
-      padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+      padding-bottom: var(--mc-bottom-clearance, 0px);
     }
 
     .conversation-list::-webkit-scrollbar {
@@ -2952,7 +2952,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
-      padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+      padding-bottom: var(--mc-bottom-clearance, 0px);
     }
 
     .results::-webkit-scrollbar {
@@ -3296,7 +3296,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
     .input-area {
       display: flex;
       align-items: flex-end;
-      padding: 8px 12px calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+      padding: 8px 12px max(12px, var(--mc-bottom-clearance, 0px));
       border-top: 1px solid var(--divider-color, #e0e0e0);
       background: var(--input-bg);
       flex-shrink: 0;
@@ -5385,7 +5385,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
-        padding: 16px 16px calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+        padding: 16px 16px max(16px, var(--mc-bottom-clearance, 0px));
         background: var(--primary-background-color, #fafafa);
       }
 
@@ -7042,7 +7042,7 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
-      padding: 12px 12px calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+      padding: 12px 12px max(12px, var(--mc-bottom-clearance, 0px));
       background: var(--primary-background-color, #fafafa);
     }
 
@@ -7891,7 +7891,8 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
-        padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+        /* The last card already has a 16px bottom margin. */
+        padding-bottom: max(0px, var(--mc-bottom-clearance, 0px) - 16px);
       }
 
       .settings-container::-webkit-scrollbar {
@@ -9290,6 +9291,12 @@ let e,t,i,o,r,s,a,n,l,d,c,p,h,u,g,m,v,f,y,b,_,x,w,$,k,S,C,M,A,T,F,O,R,I,D,z,E,N,
            the box stays clear of it. Without these values both are 0. */
         height: calc(100dvh - var(--safe-area-inset-top, 0px));
         margin-bottom: calc(-1 * var(--safe-area-inset-bottom, 0px));
+        /* Space to keep under the message box and at the end of each list:
+           the bottom safe area less 14px (20px on a 34px iPhone inset), so
+           the box sits close to the home indicator line without reaching it.
+           0 where there is no bottom safe area; each area's own padding is
+           then used instead. */
+        --mc-bottom-clearance: max(0px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 14px);
       }
 
       .panel {

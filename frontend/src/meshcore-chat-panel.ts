@@ -114,6 +114,12 @@ export class MeshCorePanel extends LitElement {
            the box stays clear of it. Without these values both are 0. */
         height: calc(100dvh - var(--safe-area-inset-top, 0px));
         margin-bottom: calc(-1 * var(--safe-area-inset-bottom, 0px));
+        /* Space to keep under the message box and at the end of each list:
+           the bottom safe area less 14px (20px on a 34px iPhone inset), so
+           the box sits close to the home indicator line without reaching it.
+           0 where there is no bottom safe area; each area's own padding is
+           then used instead. */
+        --mc-bottom-clearance: max(0px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 14px);
       }
 
       .panel {
