@@ -424,3 +424,9 @@ export interface NeighborInfo {
   seen_48h?: number;
   entity_ids?: Record<string, string>;
 }
+
+/**
+ * Types of nodes
+ */
+export type NodeType = 'client' | 'repeater' | 'room_server' | 'sensor';
+
