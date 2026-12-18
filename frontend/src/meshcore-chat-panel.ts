@@ -109,9 +109,10 @@ export class MeshCorePanel extends LitElement {
            indicator). Fill the height below the top padding, and pull the
            bottom edge down over Home Assistant's bottom padding so the panel
            reaches the screen edge without making the page scroll. The
-           message box and the scrolling areas add the bottom inset back as
-           their own padding, so lists scroll under the home indicator and
-           the box stays clear of it. Without these values both are 0. */
+           message box and the scrolling areas then keep
+           --mc-bottom-clearance (below) as their bottom padding, so lists
+           scroll under the home indicator and the box stays clear of it.
+           Without these values both are 0. */
         height: calc(100dvh - var(--safe-area-inset-top, 0px));
         margin-bottom: calc(-1 * var(--safe-area-inset-bottom, 0px));
         /* Space to keep under the message box and at the end of each list:
