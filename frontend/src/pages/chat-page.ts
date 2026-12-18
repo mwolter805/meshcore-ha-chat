@@ -189,6 +189,25 @@ export class ChatPage extends LitElement {
   }
   @state() private _viewportNarrow = false;
   private _stopMediaWatch: (() => void) | null = null;
+  /** Whether the main pointer is touch, kept current so the message
+   *  box's spoken label follows a keyboard or mouse being attached or
+   *  removed while the page is open. */
+  @state() private _touchFirst = false;
+  private _stopPointerWatch: (() => void) | null = null;
+  /** The message box last sized, its width then, and the observer that
+   *  refits it when that width changes (see `_syncInputHeight`). */
+  private _sizedInput: HTMLTextAreaElement | null = null;
+  private _sizedInputWidth = -1;
+  private _inputResizeObserver: ResizeObserver | null = null;
+  /** True while an on-screen keyboard is up: the visible area
+   *  (visualViewport) is much shorter than the page's own viewport. */
+  @state() private _keyboardOpen = false;
+  private readonly _onVisualViewportResize = () => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const layoutHeight = Math.max(window.innerHeight, document.documentElement.clientHeight);
+    this._keyboardOpen = layoutHeight - vv.height > 150;
+  };
   @state() private _narrowShowMessages = false;
   @state() private _manageOpen = false;
   // Tab the manage dialog opens on: 'contacts' from the list's Manage
@@ -296,6 +315,12 @@ export class ChatPage extends LitElement {
       flex-shrink: 0;
     }
 
+    /* The on-screen keyboard covers the home indicator, so the space
+       kept for it is not needed: match the 8px above the box. */
+    .input-area.keyboard-open {
+      padding-bottom: 8px;
+    }
+
     /* A div to wrap the textarea so elements can be positioned over it
      * such as a character counter
      */
@@ -308,7 +333,11 @@ export class ChatPage extends LitElement {
 
     .input-area textarea {
       flex: 1;
-      padding: 10px 64px 16px 14px;
+      /* Equal top and bottom padding centres a single line; the
+         character counter sits beside it in the 64px kept clear on the
+         right. Once the text wraps, .wrapped (set by _fitInputHeight)
+         gives the text the full width and the counter a row below it. */
+      padding: 13px 64px 13px 14px;
       border: 1px solid var(--input-border);
       border-radius: 20px;
       background: var(--chat-bg);
@@ -317,11 +346,20 @@ export class ChatPage extends LitElement {
       font-family: inherit;
       resize: none;
       outline: none;
-      max-height: 120px;
+      /* Four lines of text plus the counter row (113.4px), with 2.6px
+         to spare, then it scrolls. */
+      max-height: 116px;
       min-height: 40px;
       line-height: 1.4;
       transition: border-color 0.2s;
       box-sizing: border-box;
+    }
+
+    /* The counter (about 13px tall, 5px from the bottom) sits snug
+       under the last line: 5 + 13 + 2px gap. */
+    .input-area textarea.wrapped {
+      padding-right: 14px;
+      padding-bottom: 20px;
     }
 
     .input-area textarea:focus {
@@ -740,6 +778,16 @@ export class ChatPage extends LitElement {
     });
     this._viewportNarrow = watch.matches;
     this._stopMediaWatch = watch.stop;
+    this._stopPointerWatch?.();
+    const pointer = watchMediaQuery('(pointer: coarse)', (matches) => {
+      this._touchFirst = matches;
+    });
+    this._touchFirst = pointer.matches;
+    this._stopPointerWatch = pointer.stop;
+    // Re-attached without a re-render: watch the existing box again.
+    if (this.hasUpdated) this._syncInputHeight(false);
+    window.visualViewport?.addEventListener('resize', this._onVisualViewportResize);
+    this._onVisualViewportResize();
   }
 
   disconnectedCallback() {
@@ -763,9 +811,16 @@ export class ChatPage extends LitElement {
     this.unread?.endConversation();
     this._stopMediaWatch?.();
     this._stopMediaWatch = null;
+    this._stopPointerWatch?.();
+    this._stopPointerWatch = null;
+    this._inputResizeObserver?.disconnect();
+    this._inputResizeObserver = null;
+    window.visualViewport?.removeEventListener('resize', this._onVisualViewportResize);
+    this._sizedInput = null;
   }
 
   updated(changedProperties: Map<string, unknown>) {
+    this._syncInputHeight(changedProperties.has('_inputText'));
     if (changedProperties.has('hass') && this.hass) this._startFailureRelay();
     if (changedProperties.has('hass') && this.hass && this._messageStore) {
       this._messageStore.setHass(this.hass);
@@ -1138,12 +1193,13 @@ export class ChatPage extends LitElement {
         ${this._renderItemsWithDivider(renderItems)}
         ${this._renderNewMessagesIndicator()}
       </div>
-      <div class="input-area ${isOverLimit ? 'input-over' : isNearLimit ? 'input-warn' : ''}">
+      <div class="input-area ${isOverLimit ? 'input-over' : isNearLimit ? 'input-warn' : ''} ${this._keyboardOpen ? 'keyboard-open' : ''}">
         <div class="textarea-wrap">
           <textarea
+            rows="1"
             enterkeyhint="enter"
             placeholder="Type a message..."
-            aria-label=${this._isTouchFirst()
+            aria-label=${this._touchFirst
               ? 'Message text. Press the send button or Ctrl+Enter to send.'
               : 'Message text. Press Enter to send, Shift+Enter for newline.'}
             .value=${this._inputText}
@@ -1166,6 +1222,53 @@ export class ChatPage extends LitElement {
         </button>
       </div>
     `;
+  }
+
+  /** Size the message box to its text: one line when empty, growing
+   *  line by line up to the CSS max-height, after which it scrolls.
+   *  Text that does not fit on one line beside the character counter
+   *  gets the full width, with the counter on a row of its own below
+   *  (the `wrapped` class). */
+  private _fitInputHeight() {
+    const ta = this.shadowRoot?.querySelector('textarea');
+    if (!ta) return;
+    // Measure in the one-line layout first: with rows="1" and an
+    // automatic height the box is exactly one line tall, so any
+    // overflow means the text wraps there. Allow 1px: the line height
+    // is fractional (19.6px) and browsers round these to whole pixels,
+    // while a real second line adds about 20px.
+    ta.classList.remove('wrapped');
+    ta.style.height = 'auto';
+    if (ta.scrollHeight > ta.clientHeight + 1) ta.classList.add('wrapped');
+    const border = ta.offsetHeight - ta.clientHeight;
+    ta.style.height = `${ta.scrollHeight + border}px`;
+  }
+
+  /** Fit the message box when its text changes or a new box is drawn
+   *  (the narrow layout, Back and the conversation loading all draw a
+   *  fresh one, which keeps the typed text), and watch the box's width
+   *  so a rotated phone or an opened sidebar re-wraps it. */
+  private _syncInputHeight(textChanged: boolean) {
+    const ta = this.shadowRoot?.querySelector('textarea') ?? null;
+    if (ta !== this._sizedInput) {
+      this._inputResizeObserver?.disconnect();
+      this._sizedInput = ta;
+      this._sizedInputWidth = -1;
+      if (ta && typeof ResizeObserver !== 'undefined') {
+        this._inputResizeObserver ??= new ResizeObserver((entries) => {
+          const width = Math.round(entries[entries.length - 1].contentRect.width);
+          if (width === this._sizedInputWidth) return;
+          this._sizedInputWidth = width;
+          // Next frame: changing the box's height inside the observer's
+          // own callback would report a resize loop.
+          requestAnimationFrame(() => this._fitInputHeight());
+        });
+        this._inputResizeObserver.observe(ta);
+      }
+      if (ta) this._fitInputHeight();
+    } else if (textChanged) {
+      this._fitInputHeight();
+    }
   }
 
   /**

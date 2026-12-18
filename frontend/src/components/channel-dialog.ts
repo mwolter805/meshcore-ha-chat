@@ -63,10 +63,6 @@ export class ChannelDialog extends LitElement {
         display: block;
       }
 
-      :host([narrow]) .dialog {
-        max-width: 100%;
-      }
-
       .dialog {
         max-width: 500px;
       }

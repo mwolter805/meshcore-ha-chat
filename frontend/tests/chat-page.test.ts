@@ -1645,5 +1645,171 @@ describe('ChatPage textarea Enter key behavior', () => {
       window.matchMedia = origMatchMedia;
     }
   });
+
+  describe('message box height', () => {
+    // happy-dom does no layout: model a textarea's content height as
+    // 26px of padding plus 20px per line, plus 7px for the counter row
+    // when `wrapped`, with `wrapLines` extra lines standing in for text
+    // re-wrapped at a narrower width. At height `auto` the box is one
+    // line (46px); there is no border.
+    let wrapLines = 0;
+    // A browser can report one line's scrollHeight 1px over its
+    // clientHeight when the line height is fractional.
+    let roundingExtra = 0;
+    let observerCallbacks: Array<(entries: Array<{ contentRect: { width: number } }>) => void> = [];
+    const proto = HTMLTextAreaElement.prototype;
+    const boxHeight = (ta: HTMLTextAreaElement) =>
+      ta.style.height && ta.style.height !== 'auto' ? parseFloat(ta.style.height) : 46;
+
+    beforeEach(() => {
+      wrapLines = 0;
+      roundingExtra = 0;
+      observerCallbacks = [];
+      Object.defineProperty(proto, 'scrollHeight', {
+        configurable: true,
+        get(this: HTMLTextAreaElement) {
+          const counterRow = this.classList.contains('wrapped') ? 7 : 0;
+          return 26 + 20 * (this.value.split('\n').length + wrapLines) + counterRow + roundingExtra;
+        },
+      });
+      Object.defineProperty(proto, 'clientHeight', {
+        configurable: true,
+        get(this: HTMLTextAreaElement) { return boxHeight(this); },
+      });
+      Object.defineProperty(proto, 'offsetHeight', {
+        configurable: true,
+        get(this: HTMLTextAreaElement) { return boxHeight(this); },
+      });
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(cb: (entries: Array<{ contentRect: { width: number } }>) => void) { observerCallbacks.push(cb); }
+        observe() {}
+        disconnect() {}
+      });
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0; });
+    });
+    afterEach(() => {
+      // happy-dom defines these on Element.prototype or HTMLElement.prototype,
+      // not on HTMLTextAreaElement.prototype, so removing the overrides
+      // restores them.
+      for (const key of ['scrollHeight', 'clientHeight', 'offsetHeight']) {
+        delete (proto as unknown as Record<string, unknown>)[key];
+      }
+      vi.unstubAllGlobals();
+    });
+
+    it('starts at one line, follows the text, its width, and a send', async () => {
+      const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+      const p = priv(page);
+      const ta = page.shadowRoot!.querySelector('textarea')!;
+      expect(ta.getAttribute('rows')).toBe('1');
+      expect(ta.style.height).toBe('46px');
+      expect(ta.classList.contains('wrapped')).toBe(false);
+      // One line fits beside the counter, also when the browser rounds
+      // its height 1px over.
+      roundingExtra = 1;
+      p._inputText = 'one';
+      await page.updateComplete;
+      expect(ta.classList.contains('wrapped')).toBe(false);
+      roundingExtra = 0;
+      p._inputText = 'one ';
+      await page.updateComplete;
+      expect(ta.style.height).toBe('46px');
+      expect(ta.classList.contains('wrapped')).toBe(false);
+      // Three lines: full width, the counter on its own row below.
+      p._inputText = 'one\ntwo\nthree';
+      await page.updateComplete;
+      expect(ta.classList.contains('wrapped')).toBe(true);
+      expect(ta.style.height).toBe('93px');
+      // The box gets narrower (phone turned, sidebar opened): one more
+      // wrapped line, refitted without typing.
+      expect(observerCallbacks.length).toBeGreaterThan(0);
+      wrapLines = 1;
+      observerCallbacks.forEach((cb) => cb([{ contentRect: { width: 200 } }]));
+      expect(ta.style.height).toBe('113px');
+      wrapLines = 0;
+      // Cleared after a successful send: back to one line, counter beside it.
+      p._conversationResolved = true;
+      await p._sendMessage();
+      await page.updateComplete;
+      expect(p._inputText).toBe('');
+      expect(ta.style.height).toBe('46px');
+      expect(ta.classList.contains('wrapped')).toBe(false);
+    });
+
+    it('fits a newly drawn box to text typed before it was drawn', async () => {
+      const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+      const p = priv(page) as unknown as { _inputText: string; _narrowShowMessages: boolean };
+      p._inputText = 'one\ntwo';
+      await page.updateComplete;
+      // Switch to the narrow layout showing the messages: a new box is
+      // drawn with the same text and no typing.
+      page.narrow = true;
+      p._narrowShowMessages = true;
+      await page.updateComplete;
+      const ta = page.shadowRoot!.querySelector('textarea')!;
+      expect(ta.value).toBe('one\ntwo');
+      expect(ta.classList.contains('wrapped')).toBe(true);
+      expect(ta.style.height).toBe('73px');
+    });
+  });
+
+  it('drops the home-indicator space under the message box while the keyboard is up', async () => {
+    let onResize: (() => void) | null = null;
+    const vv = {
+      height: window.innerHeight,
+      addEventListener: vi.fn((_t: string, h: () => void) => { onResize = h; }),
+      removeEventListener: vi.fn(),
+    };
+    vi.stubGlobal('visualViewport', vv);
+    try {
+      const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+      const area = () => page.shadowRoot!.querySelector('.input-area')!;
+      expect(area().classList.contains('keyboard-open')).toBe(false);
+      // The keyboard opens: the visible area shrinks well below the page.
+      vv.height = window.innerHeight - 300;
+      onResize!();
+      await page.updateComplete;
+      expect(area().classList.contains('keyboard-open')).toBe(true);
+      // It closes again.
+      vv.height = window.innerHeight;
+      onResize!();
+      await page.updateComplete;
+      expect(area().classList.contains('keyboard-open')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('updates the spoken label when the main pointer changes while open', async () => {
+    const origMatchMedia = window.matchMedia;
+    const pointerHandlers: Array<(e: { matches: boolean }) => void> = [];
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn((_type: string, h: (e: { matches: boolean }) => void) => {
+        if (query === '(pointer: coarse)') pointerHandlers.push(h);
+      }),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const page = await mountChatPage({
+        selectedId: '0',
+        conversations: [makeChannel(0)],
+      });
+      const textarea = () => page.shadowRoot!.querySelector('textarea')!;
+      expect(textarea().getAttribute('aria-label')).toContain('send button or Ctrl+Enter');
+      // A keyboard and trackpad are attached: the main pointer becomes fine.
+      expect(pointerHandlers.length).toBeGreaterThan(0);
+      pointerHandlers.forEach((h) => h({ matches: false }));
+      await page.updateComplete;
+      expect(textarea().getAttribute('aria-label')).toContain('Press Enter to send');
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });
 

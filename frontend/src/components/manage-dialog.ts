@@ -109,13 +109,6 @@ export class ManageDialog extends LitElement {
       to { transform: translateY(0); opacity: 1; }
     }
 
-    :host([narrow]) .dialog {
-      max-width: 100%;
-      max-height: 100vh;
-      border-radius: 0;
-      height: 100%;
-    }
-
     .dialog-header {
       display: flex;
       align-items: center;
