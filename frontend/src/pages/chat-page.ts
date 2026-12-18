@@ -194,6 +194,9 @@ export class ChatPage extends LitElement {
    *  removed while the page is open. */
   @state() private _touchFirst = false;
   private _stopPointerWatch: (() => void) | null = null;
+  /** Refits the message box when the window changes size (a phone
+   *  turned sideways re-wraps the text). */
+  private readonly _onWindowResize = () => this._fitInputHeight();
   @state() private _narrowShowMessages = false;
   @state() private _manageOpen = false;
   // Tab the manage dialog opens on: 'contacts' from the list's Manage
@@ -751,6 +754,7 @@ export class ChatPage extends LitElement {
     });
     this._touchFirst = pointer.matches;
     this._stopPointerWatch = pointer.stop;
+    window.addEventListener('resize', this._onWindowResize);
   }
 
   disconnectedCallback() {
@@ -776,9 +780,17 @@ export class ChatPage extends LitElement {
     this._stopMediaWatch = null;
     this._stopPointerWatch?.();
     this._stopPointerWatch = null;
+    window.removeEventListener('resize', this._onWindowResize);
   }
 
   updated(changedProperties: Map<string, unknown>) {
+    if (
+      changedProperties.has('_inputText') ||
+      changedProperties.has('selectedId') ||
+      changedProperties.has('_viewportNarrow')
+    ) {
+      this._fitInputHeight();
+    }
     if (changedProperties.has('hass') && this.hass) this._startFailureRelay();
     if (changedProperties.has('hass') && this.hass && this._messageStore) {
       this._messageStore.setHass(this.hass);
@@ -1154,6 +1166,7 @@ export class ChatPage extends LitElement {
       <div class="input-area ${isOverLimit ? 'input-over' : isNearLimit ? 'input-warn' : ''}">
         <div class="textarea-wrap">
           <textarea
+            rows="1"
             enterkeyhint="enter"
             placeholder="Type a message..."
             aria-label=${this._touchFirst
@@ -1186,6 +1199,18 @@ export class ChatPage extends LitElement {
    * laptop with a touch screen keeps its mouse or trackpad as the main
    * pointer, so Enter still sends there.
    */
+  /** Size the message box to its text: one line when empty, growing
+   *  line by line up to the CSS max-height (120px), after which it
+   *  scrolls. Runs whenever the text changes, including when it is
+   *  cleared after sending. */
+  private _fitInputHeight() {
+    const ta = this.shadowRoot?.querySelector('textarea');
+    if (!ta) return;
+    ta.style.height = 'auto';
+    const border = ta.offsetHeight - ta.clientHeight;
+    ta.style.height = `${ta.scrollHeight + border}px`;
+  }
+
   private _isTouchFirst(): boolean {
     return typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
   }

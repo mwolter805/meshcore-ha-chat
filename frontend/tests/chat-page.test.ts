@@ -1646,6 +1646,36 @@ describe('ChatPage textarea Enter key behavior', () => {
     }
   });
 
+  it('starts the message box at one line and sizes it to the text', async () => {
+    const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });
+    const p = priv(page);
+    const ta = page.shadowRoot!.querySelector('textarea')!;
+    expect(ta.getAttribute('rows')).toBe('1');
+    // happy-dom does no layout: model the content height as 26px of
+    // padding plus 20px per line.
+    Object.defineProperty(ta, 'scrollHeight', {
+      configurable: true,
+      get: () => 26 + 20 * ta.value.split('\n').length,
+    });
+    p._inputText = 'one\ntwo\nthree';
+    await page.updateComplete;
+    expect(ta.style.height).toBe('86px');
+    // The window changes size and the text re-wraps to four lines.
+    Object.defineProperty(ta, 'scrollHeight', { configurable: true, get: () => 106 });
+    window.dispatchEvent(new Event('resize'));
+    expect(ta.style.height).toBe('106px');
+    Object.defineProperty(ta, 'scrollHeight', {
+      configurable: true,
+      get: () => 26 + 20 * ta.value.split('\n').length,
+    });
+    // Cleared after a successful send: back to one line.
+    p._conversationResolved = true;
+    await p._sendMessage();
+    await page.updateComplete;
+    expect(p._inputText).toBe('');
+    expect(ta.style.height).toBe('46px');
+  });
+
   it('updates the spoken label when the main pointer changes while open', async () => {
     const origMatchMedia = window.matchMedia;
     const pointerHandlers: Array<(e: { matches: boolean }) => void> = [];
