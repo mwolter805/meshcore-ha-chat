@@ -1179,8 +1179,10 @@ export class ChatPage extends LitElement {
 
   /** Process when a key is pressed while in the input textarea. */
   private _onInputKeyDown(e: KeyboardEvent) {
-    // e.isComposing for IME support
-    if (e.key !== 'Enter' || e.isComposing) return;
+    // Never send while an input method (Japanese, Chinese, Korean...) is
+    // composing. Safari sends the Enter that confirms a word after
+    // compositionend, with isComposing false but keyCode 229.
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
 
     if (this._isTouchFirst()) {
       // On mobile virtual keyboards, Enter inserts a newline;

@@ -1527,6 +1527,10 @@ describe('ChatPage textarea Enter key behavior', () => {
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, cancelable: true }));
     expect(sendSpy).not.toHaveBeenCalled();
 
+    // Safari's Enter that confirms an IME word: isComposing false, keyCode 229 -> does not send
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, cancelable: true }));
+    expect(sendSpy).not.toHaveBeenCalled();
+
     // Plain Enter on desktop -> sends
     const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
     textarea.dispatchEvent(enterEvent);
@@ -1566,6 +1570,16 @@ describe('ChatPage textarea Enter key behavior', () => {
       textarea.dispatchEvent(ctrlEnter);
       expect(ctrlEnter.defaultPrevented).toBe(true);
       expect(sendSpy).toHaveBeenCalledTimes(1);
+
+      // Cmd+Enter on mobile -> sends
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, cancelable: true }));
+      expect(sendSpy).toHaveBeenCalledTimes(2);
+
+      // Shift+Enter on mobile -> new line, no send
+      const shiftEnter = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, cancelable: true });
+      textarea.dispatchEvent(shiftEnter);
+      expect(shiftEnter.defaultPrevented).toBe(false);
+      expect(sendSpy).toHaveBeenCalledTimes(2);
     } finally {
       window.matchMedia = origMatchMedia;
     }
