@@ -1645,5 +1645,37 @@ describe('ChatPage textarea Enter key behavior', () => {
       window.matchMedia = origMatchMedia;
     }
   });
+
+  it('updates the spoken label when the main pointer changes while open', async () => {
+    const origMatchMedia = window.matchMedia;
+    const pointerHandlers: Array<(e: { matches: boolean }) => void> = [];
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn((_type: string, h: (e: { matches: boolean }) => void) => {
+        if (query === '(pointer: coarse)') pointerHandlers.push(h);
+      }),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const page = await mountChatPage({
+        selectedId: '0',
+        conversations: [makeChannel(0)],
+      });
+      const textarea = () => page.shadowRoot!.querySelector('textarea')!;
+      expect(textarea().getAttribute('aria-label')).toContain('send button or Ctrl+Enter');
+      // A keyboard and trackpad are attached: the main pointer becomes fine.
+      expect(pointerHandlers.length).toBeGreaterThan(0);
+      pointerHandlers.forEach((h) => h({ matches: false }));
+      await page.updateComplete;
+      expect(textarea().getAttribute('aria-label')).toContain('Press Enter to send');
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });
 

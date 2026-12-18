@@ -189,6 +189,11 @@ export class ChatPage extends LitElement {
   }
   @state() private _viewportNarrow = false;
   private _stopMediaWatch: (() => void) | null = null;
+  /** Whether the main pointer is touch, kept current so the message
+   *  box's spoken label follows a keyboard or mouse being attached or
+   *  removed while the page is open. */
+  @state() private _touchFirst = false;
+  private _stopPointerWatch: (() => void) | null = null;
   @state() private _narrowShowMessages = false;
   @state() private _manageOpen = false;
   // Tab the manage dialog opens on: 'contacts' from the list's Manage
@@ -740,6 +745,12 @@ export class ChatPage extends LitElement {
     });
     this._viewportNarrow = watch.matches;
     this._stopMediaWatch = watch.stop;
+    this._stopPointerWatch?.();
+    const pointer = watchMediaQuery('(pointer: coarse)', (matches) => {
+      this._touchFirst = matches;
+    });
+    this._touchFirst = pointer.matches;
+    this._stopPointerWatch = pointer.stop;
   }
 
   disconnectedCallback() {
@@ -763,6 +774,8 @@ export class ChatPage extends LitElement {
     this.unread?.endConversation();
     this._stopMediaWatch?.();
     this._stopMediaWatch = null;
+    this._stopPointerWatch?.();
+    this._stopPointerWatch = null;
   }
 
   updated(changedProperties: Map<string, unknown>) {
@@ -1143,7 +1156,7 @@ export class ChatPage extends LitElement {
           <textarea
             enterkeyhint="enter"
             placeholder="Type a message..."
-            aria-label=${this._isTouchFirst()
+            aria-label=${this._touchFirst
               ? 'Message text. Press the send button or Ctrl+Enter to send.'
               : 'Message text. Press Enter to send, Shift+Enter for newline.'}
             .value=${this._inputText}
