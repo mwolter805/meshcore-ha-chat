@@ -756,6 +756,8 @@ export class ChatPage extends LitElement {
     });
     this._touchFirst = pointer.matches;
     this._stopPointerWatch = pointer.stop;
+    // Re-attached without a re-render: watch the existing box again.
+    if (this.hasUpdated) this._syncInputHeight(false);
   }
 
   disconnectedCallback() {

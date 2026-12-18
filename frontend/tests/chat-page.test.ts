@@ -1653,8 +1653,6 @@ describe('ChatPage textarea Enter key behavior', () => {
     let wrapLines = 0;
     let observerCallbacks: Array<(entries: Array<{ contentRect: { width: number } }>) => void> = [];
     const proto = HTMLTextAreaElement.prototype;
-    const origScrollHeight = Object.getOwnPropertyDescriptor(proto, 'scrollHeight')
-      ?? Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
 
     beforeEach(() => {
       wrapLines = 0;
@@ -1671,10 +1669,9 @@ describe('ChatPage textarea Enter key behavior', () => {
       vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0; });
     });
     afterEach(() => {
+      // happy-dom defines scrollHeight on Element.prototype only, so
+      // removing the override restores it.
       delete (proto as unknown as Record<string, unknown>).scrollHeight;
-      if (origScrollHeight && !Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')) {
-        Object.defineProperty(Element.prototype, 'scrollHeight', origScrollHeight);
-      }
       vi.unstubAllGlobals();
     });
 
