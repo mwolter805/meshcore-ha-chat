@@ -4,7 +4,14 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Filter direct messages by node type (#91).** When you pick **DMs** in the chat list, a second row of buttons appears: Clients, Repeaters, Room Servers and Sensors, each with how many chats it has. Tap one to see only those chats, and tap it again to see them all. The **Manage** window has the same type buttons, now with counts and with room servers and sensors added. A button only shows when it has something to show. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
+- **Message length counter (#92).** The message box now shows how much of a message's room you have used, such as `42/158`. It turns orange when you are close to the limit and red when you are over it. Direct messages can hold 158 bytes. Channel messages can hold 160 bytes minus your radio's name and `": "`, because MeshCore puts those in front of every channel message. Letters like `é` and emoji take more than one byte each. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
+
 ### Changed
+
+- **Type filter buttons show the full node colour.** The coloured line on the type buttons in the chat list, the **Manage** window and the Nodes page now uses the same colour as the node icons, instead of a faded copy that looked darker.
 
 - **Chat icons are coloured by node type (#87).** In the chat list and in the **Manage** window, each contact's round icon now shows what kind of node it is: green for clients, orange for repeaters, purple for room servers and grey for sensors. These are the colours the Nodes page already uses. Channels now use the panel's main colour instead of orange, so they no longer look like repeaters. The filter buttons in the chat list and the **Manage** window have a lighter look to match, and the icon in a node's details window uses slightly darker shades of the same colours. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 

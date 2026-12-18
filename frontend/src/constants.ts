@@ -1,4 +1,4 @@
-import type { PanelConfig } from './types';
+import type { NodeType, PanelConfig } from './types';
 
 /**
  * Panel registration name
@@ -41,6 +41,35 @@ export const DEFAULT_PANEL_CONFIG: Omit<PanelConfig, 'node_name'> = {
   cache_ttl: 86400,
   cache_max_size: 5242880,
 };
+
+/**
+ * Maps the type number to a NodeType
+ */
+export const NODE_TYPE_MAP: Record<number, NodeType> = {
+  0: 'client',
+  1: 'client',
+  2: 'repeater',
+  3: 'room_server',
+  4: 'sensor',
+};
+
+/**
+ * This consolidates the data from NODE_TYPE_MAP into an
+ * easy lookup list of valid node types.
+ * It is dynamic so another node map can be added above and
+ * automatically show up here.
+ * The type numbers are in an array to support clients being
+ * 0 or 1. But it can also be useful if Meshcore ever
+ * introduces a node type similar enough to another one
+ * that we want to treat them the same.
+ */
+export const GROUPED_NODE_TYPES = Object.entries(NODE_TYPE_MAP).reduce(
+  (i, [num, name]) => {
+    (i[name] ??= []).push(Number(num));
+    return i;
+  },
+  {} as Record<NodeType, number[]>,
+);
 
 /**
  * Entity switch debounce
@@ -121,3 +150,17 @@ export const LAST_READ_SAVE_DEBOUNCE_MS = 2000;
  * fire without delay. Value unchanged by the refactor.
  */
 export const MARK_READ_GRACE_PERIOD_MS = 1000;
+
+/**
+ * Meshcore firmware message cap.
+ *
+ * Meshcore firmware has a firmware message length cap of  160
+ * characters. In a DM, stock firmware will automatically
+ * subtract up to byte off in the event of the retry count
+ * exceeding 3. Which drops the max message length of a DM to 158
+ * In channels the text message length is 160 - node name length
+ * - two bytes for ': '.
+ * Any time this message cap is used those two cases should be
+ * accounted for.
+ */
+export const MAX_MESSAGE_BYTES = 160;
