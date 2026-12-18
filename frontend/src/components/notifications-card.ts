@@ -50,7 +50,6 @@ export class NotificationsCard extends LitElement {
         line-height: 1.4;
       }
       .row { margin-bottom: 12px; }
-      .row .form-select { max-width: 320px; }
       .check { display: flex; align-items: flex-start; font-size: 13px; }
       .check input { margin: 2px 8px 0 0; }
       .error { color: var(--error-color, #db4437); font-size: 12px; }
