@@ -50,8 +50,6 @@ export class NotificationsCard extends LitElement {
         line-height: 1.4;
       }
       .row { margin-bottom: 12px; }
-      .check { display: flex; align-items: flex-start; font-size: 13px; }
-      .check input { margin: 2px 8px 0 0; }
       .error { color: var(--error-color, #db4437); font-size: 12px; }
     `,
   ];
@@ -121,11 +119,14 @@ export class NotificationsCard extends LitElement {
           </div>
         `}
         <div class="row">
-          <label class="check">
+          <label class="form-toggle">
             <input type="checkbox" .checked=${s.sender_only} ?disabled=${this._busy}
               @change=${(e: Event) => this._save({ senderOnly: (e.target as HTMLInputElement).checked })}>
-            <span>Hide the message text: show only "New message from" and the sender's name.</span>
+            <span class="form-toggle-label">Hide the message text</span>
           </label>
+          <div class="form-description">
+            Notifications show only "New message from" and the sender's name.
+          </div>
         </div>
         <div class="hint">
           ${bellCount === 0

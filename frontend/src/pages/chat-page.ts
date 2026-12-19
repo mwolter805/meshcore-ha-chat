@@ -820,6 +820,20 @@ export class ChatPage extends LitElement {
     this._sizedInput = null;
   }
 
+  /** On a phone, show the chosen conversation's messages instead of the list. */
+  showSelectedConversation(): void {
+    if (this.selectedId) this._narrowShowMessages = true;
+  }
+
+  willUpdate(changedProperties: Map<string, unknown>) {
+    // On a phone, any newly chosen conversation opens its messages, not
+    // only one tapped in the list: a tapped notification and the Nodes
+    // page's Message action choose it through the panel.
+    if (changedProperties.has('selectedId') && this.selectedId) {
+      this._narrowShowMessages = true;
+    }
+  }
+
   updated(changedProperties: Map<string, unknown>) {
     this._syncInputHeight(changedProperties.has('_inputText'));
     if (changedProperties.has('hass') && this.hass) this._startFailureRelay();

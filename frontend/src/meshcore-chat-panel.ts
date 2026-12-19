@@ -635,12 +635,14 @@ export class MeshCorePanel extends LitElement {
       );
       target = contact?.pubkey_prefix || null;
     }
-    const page = this.shadowRoot?.querySelector('meshcore-chat-page') as { selectedId?: string | null } | null;
+    const page = this.shadowRoot?.querySelector('meshcore-chat-page') as
+      { selectedId?: string | null; showSelectedConversation?: () => void } | null;
     this._activeTab = 'chat';
     if (!target) return;
     if (page?.selectedId === target) {
-      // Already on screen.
+      // Already chosen; on a phone the list may be showing after Back.
       this._pendingChatTarget = target;
+      page.showSelectedConversation?.();
       return;
     }
     // The chat page changes its own selection when the user taps a

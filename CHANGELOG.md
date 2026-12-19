@@ -20,6 +20,7 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 
 ### Fixed
 
+- **On a phone, a node's Message button opens the chat.** On the Nodes page, Message switched to the Chat tab but left you on the list of chats, so you had to find and tap the chat yourself. It now opens that chat, the same way tapping a notification does.
 - **The panel fits the iPhone screen (#93, #95).** In the Home Assistant app on an iPhone, the panel was taller than the screen, so you had to scroll to reach the message box. It now fits. Lists run all the way to the bottom edge, and the message box stays just above the bar you swipe to go home. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 - **No more blank space under the Devices page or the spam filter card (#95).** On a phone you could scroll the Devices page past its end into empty space, and the spam filter card in Settings had a large empty area under it. Both now end where their content ends. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 

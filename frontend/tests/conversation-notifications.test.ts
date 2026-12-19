@@ -300,6 +300,28 @@ describe('opening a conversation from a notification link', () => {
     expect(page().selectedId).toBe('2');
   });
 
+  it('on a phone, opens the linked conversation even when the list is showing after Back', async () => {
+    window.history.replaceState(null, '', '/meshcore-chat?entry=radio-a&kind=channel&chat=2');
+    const panel = await mountPanel(fake());
+    const page = () => panel.shadowRoot!.querySelector('meshcore-chat-page') as HTMLElement & {
+      selectedId: string | null; narrow: boolean; updateComplete: Promise<unknown>;
+    };
+    page().narrow = true;
+    await page().updateComplete;
+    expect(page().shadowRoot!.querySelector('.narrow-full')).not.toBeNull();
+
+    // The user taps Back to the list; the same conversation is still chosen.
+    (page().shadowRoot!.querySelector('.back-button') as HTMLButtonElement).click();
+    await page().updateComplete;
+    expect(page().shadowRoot!.querySelector('.narrow-list-only')).not.toBeNull();
+
+    window.history.replaceState(null, '', '/meshcore-chat?entry=radio-a&kind=channel&chat=2');
+    window.dispatchEvent(new Event('location-changed'));
+    for (let i = 0; i < 3; i++) await settle(panel);
+    await page().updateComplete;
+    expect(page().shadowRoot!.querySelector('.narrow-full')).not.toBeNull();
+  });
+
   it('ignores a link to an unknown radio or conversation', async () => {
     window.history.replaceState(null, '', '/meshcore-chat?entry=gone&kind=channel&chat=2');
     const panel = await mountPanel(fake());
