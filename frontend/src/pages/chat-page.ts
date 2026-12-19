@@ -23,6 +23,7 @@ import {
   MAX_MESSAGE_BYTES,
 } from '../constants';
 import { MessageTimeController, ShowHopsController } from '../components/chat-settings';
+import '../components/conversation-bell';
 import '../components/conversation-list';
 import '../components/manage-dialog';
 import '../components/message-bubble';
@@ -819,6 +820,20 @@ export class ChatPage extends LitElement {
     this._sizedInput = null;
   }
 
+  /** On a phone, show the chosen conversation's messages instead of the list. */
+  showSelectedConversation(): void {
+    if (this.selectedId) this._narrowShowMessages = true;
+  }
+
+  willUpdate(changedProperties: Map<string, unknown>) {
+    // On a phone, any newly chosen conversation opens its messages, not
+    // only one tapped in the list: a tapped notification and the Nodes
+    // page's Message action choose it through the panel.
+    if (changedProperties.has('selectedId') && this.selectedId) {
+      this._narrowShowMessages = true;
+    }
+  }
+
   updated(changedProperties: Map<string, unknown>) {
     this._syncInputHeight(changedProperties.has('_inputText'));
     if (changedProperties.has('hass') && this.hass) this._startFailureRelay();
@@ -1000,6 +1015,7 @@ export class ChatPage extends LitElement {
                 <button class="back-button" @click=${() => (this._narrowShowMessages = false)}>← Back</button>
                 <span class="narrow-conv-name">${this._getConversationName()}${this._renderScopeChip()}</span>
                 <div class="chat-header-actions">
+                  ${this._renderBell()}
                   ${this._renderHiddenToggle()}
                   <button class="header-action-btn" title="Search messages" aria-label="Search messages" @click=${() => { this._searchOpen = !this._searchOpen; }}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
                 </div>
@@ -1070,6 +1086,7 @@ export class ChatPage extends LitElement {
                 ${this._getConversationName()}${this._renderScopeChip()}
               </div>
               <div class="chat-header-actions">
+                ${this._renderBell()}
                 ${this._renderHiddenToggle()}
                 <button class="header-action-btn" title="Search messages" aria-label="Search messages" @click=${() => { this._searchOpen = !this._searchOpen; }}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
               </div>
@@ -1314,6 +1331,23 @@ export class ChatPage extends LitElement {
    * The eye button beside search. A dot means this conversation has
    * messages that spam rules hide; pressing it shows them, dimmed.
    */
+  /**
+   * The conversation's notification bell. Shown only for a conversation
+   * that exists on this radio; it also tells the server this user is
+   * reading the conversation, so its notifications stay quiet.
+   */
+  private _renderBell() {
+    if (!this.selectedId || !this._conversationResolved || !this.config?.entry_id) return html``;
+    const kind = this._isContact() ? 'contact' : 'channel';
+    return html`
+      <meshcore-conversation-bell
+        .hass=${this.hass}
+        .entryId=${this.config.entry_id}
+        .kind=${kind}
+        .chat=${this.selectedId}></meshcore-conversation-bell>
+    `;
+  }
+
   private _renderHiddenToggle() {
     const count = this._messageStore?.hiddenCount ?? 0;
     const label = this._showHidden

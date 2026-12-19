@@ -261,8 +261,9 @@ async def test_store_message_dedupes_by_id(store: MessageStore) -> None:
         "sender": "Bob",
         "text": "hi",
     }
-    await store.store_message("binary_sensor.bob", msg)
-    await store.store_message("binary_sensor.bob", msg)
+    assert await store.store_message("binary_sensor.bob", msg) is True
+    # The repeat reports False, so it sends no phone notification.
+    assert await store.store_message("binary_sensor.bob", msg) is False
     cached = await store._ensure_loaded("binary_sensor.bob")
     assert len(cached) == 1
 

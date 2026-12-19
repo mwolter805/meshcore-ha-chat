@@ -555,6 +555,21 @@ describe('chat-page — selection lifecycle', () => {
     expect(priv(page)._conversationResolved).toBe(false);
   });
 
+  it('on a phone, a conversation chosen from outside the list opens its messages', async () => {
+    // A tapped notification and the Nodes page's Message action set
+    // selectedId through the panel, not through a list tap; the phone
+    // layout must still switch from the list to the conversation.
+    const page = await mountChatPage({ conversations: [makeChannel(0)] });
+    page.narrow = true;
+    await page.updateComplete;
+    expect(page.shadowRoot!.querySelector('.narrow-list-only')).not.toBeNull();
+
+    page.selectedId = '0';
+    await page.updateComplete;
+    expect(page.shadowRoot!.querySelector('.narrow-full')).not.toBeNull();
+    expect(page.shadowRoot!.querySelector('.narrow-list-only')).toBeNull();
+  });
+
   it('chat-page never auto-selects: empty-state on initial mount, after entry switch, and after channels-updated re-fire', async () => {
     // The auto-select-first-
     // conversation branch was removed entirely. Every entry into
