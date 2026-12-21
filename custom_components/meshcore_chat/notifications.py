@@ -232,6 +232,21 @@ class ConversationNotifier:
         self._users[user_id]["bells"][key] = level
         self._save()
 
+    @callback
+    def forget_conversation(self, key: str) -> None:
+        """Turn off every user's bell for a conversation that is gone.
+
+        A channel removed from its slot leaves its key behind; without
+        this, a later channel in the same slot would notify at the old
+        channel's level without anyone choosing that.
+        """
+        changed = False
+        for user in self._users.values():
+            if user.get("bells", {}).pop(key, None) is not None:
+                changed = True
+        if changed:
+            self._save()
+
     # ── open conversations ────────────────────────────────────────────
 
     @callback

@@ -1957,6 +1957,58 @@ async def ws_set_channel(hass, connection, msg):
 # Clear a channel slot
 
 
+def channel_conversation_entity_id(coordinator, channel_idx: int) -> str | None:
+    """The entity id a radio's channel slot files its messages under.
+
+    The parent names a channel's message entity after the radio's public
+    key and the slot number, ``binary_sensor.meshcore_<key[:6]>_ch_<slot>_messages``,
+    and puts that id on every message event, so Chat's stored history for
+    the slot sits under it. None when the radio's key is not known.
+    """
+    prefix = str(getattr(coordinator, "pubkey", "") or "")[:6].lower()
+    if len(prefix) != 6 or any(c not in "0123456789abcdef" for c in prefix):
+        return None
+    return format_entity_id(
+        ENTITY_DOMAIN_BINARY_SENSOR, prefix, f"ch_{channel_idx}", "messages"
+    ) or None
+
+
+async def _forget_channel_conversation(hass, coordinator, channel_idx: int) -> None:
+    """Delete a removed channel's stored messages, read cursor and bells.
+
+    Runs after the radio confirmed the slot is cleared. A failure here is
+    logged and does not fail the removal: the radio change already happened.
+    """
+    entity_id = channel_conversation_entity_id(coordinator, channel_idx)
+    try:
+        if entity_id is None:
+            _LOGGER.warning(
+                "Channel %s removed, but the radio's key is unknown; "
+                "its stored messages were kept",
+                channel_idx,
+            )
+        else:
+            store = _get_store(hass)
+            if store is not None:
+                await store.async_delete_conversation(entity_id)
+            tracker = hass.data.get(DOMAIN, {}).get("unread_tracker")
+            if tracker is not None:
+                tracker.forget(entity_id)
+        notifier = get_notifier(hass)
+        if notifier is not None:
+            notifier.forget_conversation(
+                conversation_key(
+                    coordinator.config_entry.entry_id, KIND_CHANNEL, str(channel_idx)
+                )
+            )
+    except Exception as ex:  # noqa: BLE001 - the radio change must still report success
+        _LOGGER.error(
+            "Channel %s removed, but clearing its stored messages failed: %s",
+            channel_idx,
+            ex,
+        )
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "meshcore_chat/remove_channel",
@@ -1992,6 +2044,20 @@ async def ws_remove_channel(hass, connection, msg):
         # Re-fetch channel info so coordinator state matches the device
         await coordinator.fetch_all_channel_info()
         coordinator.async_set_updated_data(coordinator.data)
+
+        # The slot is empty on the radio now: delete its stored messages so a
+        # channel later added to the same slot does not inherit them. An older
+        # parent can hand back the radio's refusal instead of raising; then
+        # the slot may still hold the channel, so its messages are kept.
+        failure = _command_failure(result)
+        if failure is None:
+            await _forget_channel_conversation(hass, coordinator, channel_idx)
+        else:
+            _LOGGER.warning(
+                "Channel %s removal was not confirmed (%s); its stored messages were kept",
+                channel_idx,
+                failure,
+            )
 
         # Notify listeners (frontend subscribes to refresh its channel list).
         hass.bus.async_fire(

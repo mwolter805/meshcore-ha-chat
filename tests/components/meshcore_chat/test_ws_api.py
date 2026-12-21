@@ -1714,6 +1714,171 @@ async def test_ws_remove_channel_clears_scope(
     assert scope_store.get("meshcore_entry", 3) is None
 
 
+# ─── ws_remove_channel clears the slot's stored conversation (#34) ──────
+
+
+@pytest.fixture
+async def real_chat_state(hass: HomeAssistant):
+    """A companion entry with a real MessageStore, UnreadTracker and notifier."""
+    from custom_components.meshcore_chat.message_store import MessageStore
+    from custom_components.meshcore_chat.notifications import ConversationNotifier
+    from custom_components.meshcore_chat.unread_tracking import UnreadTracker
+
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="MeshCore Chat", entry_id="01CHAT", data={}, options={}
+    )
+    entry.add_to_hass(hass)
+    store = MessageStore(hass, entry)
+    await store.async_load_index()
+    entry.runtime_data = MeshCoreChatRuntimeData(store=store)
+    tracker = UnreadTracker(hass, entry.entry_id)
+    notifier = ConversationNotifier(hass)
+    bucket = hass.data.setdefault(DOMAIN, {})
+    bucket["unread_tracker"] = tracker
+    bucket["notifier"] = notifier
+    yield store, tracker, notifier
+    await store.async_unload()
+    await tracker._flush()
+
+
+def _slot_id(idx: int) -> str:
+    # The coordinator fixture's pubkey starts "deadbe".
+    return f"binary_sensor.meshcore_deadbe_ch_{idx}_messages"
+
+
+async def _seed_slot(store, idx: int) -> None:
+    await store.store_message(
+        _slot_id(idx),
+        {"id": f"old-{idx}", "timestamp": "2026-12-21T10:00:00",
+         "sender": "Bob", "text": "old channel"},
+    )
+
+
+def test_channel_conversation_entity_id_matches_parent_naming() -> None:
+    coord = _make_coordinator(pubkey="1ED4C1" + "00" * 29)
+    assert (
+        ws_api.channel_conversation_entity_id(coord, 3)
+        == "binary_sensor.meshcore_1ed4c1_ch_3_messages"
+    )
+    assert ws_api.channel_conversation_entity_id(_make_coordinator(pubkey=""), 3) is None
+    assert ws_api.channel_conversation_entity_id(_make_coordinator(pubkey=None), 3) is None
+
+
+async def test_ws_remove_channel_deletes_slot_history(
+    hass: HomeAssistant, coordinator: MagicMock, real_chat_state
+) -> None:
+    """The removed slot's messages, cursor and bells go; other slots stay."""
+    store, tracker, notifier = real_chat_state
+    await _seed_slot(store, 3)
+    await _seed_slot(store, 4)
+    await tracker.mark_read(_slot_id(3), "old-3")
+    await tracker.mark_read(_slot_id(4), "old-4")
+    notifier._users = {
+        "u1": {"service": "notify.phone", "sender_only": False, "bells": {
+            "meshcore_entry|channel|3": "all",
+            "meshcore_entry|channel|4": "all",
+        }},
+    }
+    coordinator.api.mesh_core.commands.set_channel = AsyncMock(return_value=MagicMock())
+    conn = _Connection()
+
+    await _call_ws(ws_api.ws_remove_channel, hass, conn, {"id": 1, "channel_idx": 3})
+
+    assert conn.results[0][1] == {"success": True}
+    assert _slot_id(3) not in store.get_message_index()
+    assert await store.get_messages(_slot_id(3)) == []
+    assert tracker.get_last_read(_slot_id(3)) is None
+    assert notifier._users["u1"]["bells"] == {"meshcore_entry|channel|4": "all"}
+    # The neighbouring slot is untouched.
+    assert len(await store.get_messages(_slot_id(4))) == 1
+    assert tracker.get_last_read(_slot_id(4)) == "old-4"
+
+
+async def test_ws_remove_channel_failure_keeps_history(
+    hass: HomeAssistant, coordinator: MagicMock, real_chat_state
+) -> None:
+    """When the radio does not clear the slot, nothing is deleted."""
+    store, tracker, _notifier = real_chat_state
+    await _seed_slot(store, 3)
+    coordinator.api.mesh_core.commands.set_channel = AsyncMock(
+        side_effect=asyncio.TimeoutError()
+    )
+    conn = _Connection()
+
+    await _call_ws(ws_api.ws_remove_channel, hass, conn, {"id": 1, "channel_idx": 3})
+
+    assert conn.errors[0][1] == "timeout"
+    assert len(await store.get_messages(_slot_id(3))) == 1
+
+
+async def test_ws_remove_channel_refused_event_keeps_history(
+    hass: HomeAssistant, coordinator: MagicMock, real_chat_state, caplog
+) -> None:
+    """An older parent returns the radio's refusal: keep the messages."""
+    store, _tracker, _notifier = real_chat_state
+    await _seed_slot(store, 3)
+    refused = MagicMock()
+    refused.type = types.SimpleNamespace(name="ERROR")
+    coordinator.api.mesh_core.commands.set_channel = AsyncMock(return_value=refused)
+    conn = _Connection()
+
+    await _call_ws(ws_api.ws_remove_channel, hass, conn, {"id": 1, "channel_idx": 3})
+
+    assert len(await store.get_messages(_slot_id(3))) == 1
+    assert "removal was not confirmed" in caplog.text
+
+
+async def test_ws_remove_channel_unknown_key_keeps_history(
+    hass: HomeAssistant, coordinator: MagicMock, real_chat_state, caplog
+) -> None:
+    """Without the radio's key the slot's id is unknown: keep, and say so."""
+    store, _tracker, _notifier = real_chat_state
+    await _seed_slot(store, 3)
+    coordinator.pubkey = None
+    coordinator.api.mesh_core.commands.set_channel = AsyncMock(return_value=MagicMock())
+    conn = _Connection()
+
+    await _call_ws(ws_api.ws_remove_channel, hass, conn, {"id": 1, "channel_idx": 3})
+
+    assert conn.results[0][1] == {"success": True}
+    assert len(await store.get_messages(_slot_id(3))) == 1
+    assert "stored messages were kept" in caplog.text
+
+
+async def test_ws_remove_channel_cleanup_error_still_reports_success(
+    hass: HomeAssistant, coordinator: MagicMock, real_chat_state, caplog
+) -> None:
+    """A failed delete is logged; the radio change is still reported done."""
+    store, _tracker, _notifier = real_chat_state
+    coordinator.api.mesh_core.commands.set_channel = AsyncMock(return_value=MagicMock())
+    conn = _Connection()
+
+    with patch.object(
+        store, "async_delete_conversation", AsyncMock(side_effect=OSError("disk"))
+    ):
+        await _call_ws(ws_api.ws_remove_channel, hass, conn, {"id": 1, "channel_idx": 3})
+
+    assert conn.results[0][1] == {"success": True}
+    assert "clearing its stored messages failed" in caplog.text
+
+
+async def test_ws_remove_channel_new_channel_in_slot_starts_empty(
+    hass: HomeAssistant, coordinator: MagicMock, real_chat_state
+) -> None:
+    """After removal, a message on a new channel in the slot is the only one."""
+    store, _tracker, _notifier = real_chat_state
+    await _seed_slot(store, 3)
+    coordinator.api.mesh_core.commands.set_channel = AsyncMock(return_value=MagicMock())
+    conn = _Connection()
+    await _call_ws(ws_api.ws_remove_channel, hass, conn, {"id": 1, "channel_idx": 3})
+
+    await store.store_message(
+        _slot_id(3),
+        {"id": "new-1", "timestamp": "2026-12-21T11:00:00", "sender": "Cy", "text": "new"},
+    )
+    assert [m["id"] for m in await store.get_messages(_slot_id(3))] == ["new-1"]
+
+
 # ─── ws_get_neighbors / ws_remove_neighbor / ws_cleanup_stale_neighbors ─
 
 

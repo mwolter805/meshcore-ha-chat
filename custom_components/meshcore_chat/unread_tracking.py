@@ -141,6 +141,20 @@ class UnreadTracker:
             {"entity_id": entity_id, "unread_count": 0},
         )
 
+    def forget(self, entity_id: str) -> None:
+        """Drop a deleted conversation's cursor and refresh unread badges.
+
+        Called when a conversation's stored messages are deleted, so a
+        later conversation with the same entity id does not inherit a
+        cursor that points at a message it never had.
+        """
+        if self._last_read.pop(entity_id, None) is not None:
+            self._schedule_save()
+        self.hass.bus.async_fire(
+            EVENT_UNREAD_UPDATED,
+            {"entity_id": entity_id, "unread_count": 0},
+        )
+
     def get_last_read(self, entity_id: str) -> str | None:
         """Return the persisted cursor for ``entity_id``, or None.
 
