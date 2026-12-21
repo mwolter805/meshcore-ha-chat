@@ -175,6 +175,13 @@ class MessageStore:
         # Per-conversation data — loaded on demand, evicted when idle.
         self._loaded_conversations: dict[str, list[dict]] = {}
         self._load_lock = asyncio.Lock()
+        # Held around every conversation file write and around a delete's
+        # file removal, so a write already under way finishes before the
+        # file is removed and cannot recreate it afterwards.
+        self._write_lock = asyncio.Lock()
+        # Conversations whose file is being written right now. Their unsaved
+        # mark is already cleared, so eviction must not take that as saved.
+        self._saving: set[str] = set()
         self._conversation_stores: dict[str, Store] = {}
         self._conversation_dirty: set[str] = set()
         self._conversation_last_access: dict[str, float] = {}
@@ -339,6 +346,37 @@ class MessageStore:
         }
         self._schedule_index_save()
         return True
+
+    async def async_delete_conversation(self, entity_id: str) -> bool:
+        """Delete a conversation's stored messages from memory and disk.
+
+        For a conversation whose source is gone for good, such as a channel
+        removed from its radio slot: the next channel put in that slot gets
+        the same entity id and must start empty. Returns True when anything
+        was stored for it.
+        """
+        # Hold the load lock so a concurrent first load cannot read the old
+        # file back into memory between the in-memory drop and the removal.
+        async with self._load_lock:
+            timer = self._msg_save_timers.pop(entity_id, None)
+            if timer is not None:
+                timer.cancel()
+            had_messages = (
+                entity_id in self._message_index
+                or entity_id in self._loaded_conversations
+            )
+            self._loaded_conversations.pop(entity_id, None)
+            self._conversation_dirty.discard(entity_id)
+            self._conversation_last_access.pop(entity_id, None)
+            if self._message_index.pop(entity_id, None) is not None:
+                self._schedule_index_save()
+            # Writers check the conversation still exists while holding this
+            # lock, so none starts after this point; one already writing
+            # finishes first.
+            async with self._write_lock:
+                await self._store_for(entity_id).async_remove()
+            self._conversation_stores.pop(entity_id, None)
+        return had_messages
 
     async def update_message_rx_data(
         self, entity_id: str, message_id: str, rx_log_data: list
@@ -633,16 +671,28 @@ class MessageStore:
     async def _save_conversation(self, entity_id: str) -> None:
         """Save a single conversation to disk."""
         self._msg_save_timers.pop(entity_id, None)
-        if entity_id not in self._loaded_conversations:
-            return
-        store = self._conversation_stores.get(entity_id)
-        if store is None:
-            return
-        try:
-            await store.async_save(self._loaded_conversations[entity_id])
+        async with self._write_lock:
+            if entity_id not in self._loaded_conversations:
+                return
+            store = self._conversation_stores.get(entity_id)
+            if store is None:
+                return
+            # Clear the unsaved mark before writing, so a message that arrives
+            # while the write is under way marks it unsaved again.
             self._conversation_dirty.discard(entity_id)
-        except Exception as ex:  # pragma: no cover - defensive
-            _LOGGER.error("Error saving conversation %s: %s", entity_id, ex)
+            self._saving.add(entity_id)
+            try:
+                await store.async_save(self._loaded_conversations[entity_id])
+            except BaseException as ex:
+                # Failed or cancelled: mark it unsaved again, unless it was
+                # deleted meanwhile and nothing is left to save.
+                if entity_id in self._loaded_conversations:
+                    self._conversation_dirty.add(entity_id)
+                if not isinstance(ex, Exception):
+                    raise
+                _LOGGER.error("Error saving conversation %s: %s", entity_id, ex)
+            finally:
+                self._saving.discard(entity_id)
 
     def _schedule_index_save(self) -> None:
         """Debounce index store writes."""
@@ -678,10 +728,21 @@ class MessageStore:
         cutoff = time.time() - MESSAGE_STORE_IDLE_EVICTION_SECONDS
         evicted: list[str] = []
         for entity_id in list(self._loaded_conversations):
+            if entity_id in self._saving:
+                # Its write may still fail; keep it until that is known.
+                continue
             if self._conversation_last_access.get(entity_id, 0) < cutoff:
+                saved_list = self._loaded_conversations.get(entity_id)
                 if entity_id in self._conversation_dirty:
                     await self._save_conversation(entity_id)
-                del self._loaded_conversations[entity_id]
+                    # During the save it may have been deleted, started again
+                    # or given a new message: keep anything not yet on disk.
+                    if (
+                        self._loaded_conversations.get(entity_id) is not saved_list
+                        or entity_id in self._conversation_dirty
+                    ):
+                        continue
+                self._loaded_conversations.pop(entity_id, None)
                 self._conversation_last_access.pop(entity_id, None)
                 evicted.append(entity_id)
 
@@ -717,20 +778,36 @@ class MessageStore:
         # retry) instead of silently dropping the unsaved data — the previous
         # unconditional clear discarded the dirty flag even when the save
         # never reached disk.
+        # A save already being written has cleared its mark; wait for it to
+        # finish (and re-mark on failure) before deciding what to save.
+        async with self._write_lock:
+            pass
         failed: dict[str, str] = {}
         for entity_id in list(self._conversation_dirty):
-            if entity_id in self._loaded_conversations:
+            async with self._write_lock:
+                # Clear the mark before writing, so a message that arrives
+                # during the write marks it unsaved again.
+                self._conversation_dirty.discard(entity_id)
+                if entity_id not in self._loaded_conversations:
+                    continue
                 store = self._conversation_stores.get(entity_id)
                 if store is not None:
+                    self._saving.add(entity_id)
                     try:
                         await store.async_save(
                             self._loaded_conversations[entity_id]
                         )
-                    except Exception as ex:
+                    except BaseException as ex:
+                        if entity_id in self._loaded_conversations:
+                            self._conversation_dirty.add(entity_id)
+                        if not isinstance(ex, Exception):
+                            raise
                         failed[entity_id] = str(ex)
-        # Clear the dirty flags that persisted; retain only the failures so
-        # the next flush retries them. One aggregated error per flush keeps a
-        # permanently-broken store from flooding the log.
+                    finally:
+                        self._saving.discard(entity_id)
+        # Failures stay marked so the next flush retries them. One aggregated
+        # error per flush keeps a permanently-broken store from flooding the
+        # log.
         if failed:
             _LOGGER.error(
                 "Flush: %d conversation(s) failed to save and remain queued "
@@ -740,7 +817,6 @@ class MessageStore:
                     f"{eid}: {err}" for eid, err in sorted(failed.items())
                 ),
             )
-        self._conversation_dirty = set(failed)
 
         # Save index.
         try:
@@ -783,6 +859,11 @@ class MessageStore:
             # (non-list) store is logged and skipped rather than raising
             # mid-cleanup; a save failure is logged and the index is left
             # untouched so the next run retries.
+            index_entry = self._message_index.get(entity_id)
+            if index_entry is None:
+                # Deleted since the list above was taken; its file may not be
+                # removed yet, so do not read it back.
+                continue
             store = self._store_for(entity_id)
             stored = await store.async_load()
             messages = _coerce_message_list(stored, entity_id)
@@ -794,7 +875,16 @@ class MessageStore:
 
             if trimmed > 0:
                 try:
-                    await store.async_save(messages)
+                    async with self._write_lock:
+                        # Deleted (and perhaps started again) or opened while
+                        # it was being loaded: the copy read above is out of
+                        # date, so do not write it back.
+                        if (
+                            self._message_index.get(entity_id) is not index_entry
+                            or entity_id in self._loaded_conversations
+                        ):
+                            continue
+                        await store.async_save(messages)
                 except Exception as ex:
                     _LOGGER.error(
                         "Error saving pruned conversation %s during retention "
@@ -804,8 +894,11 @@ class MessageStore:
                     )
                     continue
                 total_pruned += trimmed
+                # A delete during the save above may have dropped the entry.
+                if self._message_index.get(entity_id) is not index_entry:
+                    continue
                 if messages:
-                    self._message_index[entity_id]["message_count"] = len(messages)
+                    index_entry["message_count"] = len(messages)
                 else:
                     del self._message_index[entity_id]
 

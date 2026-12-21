@@ -1176,3 +1176,372 @@ async def test_cleanup_save_failure_leaves_index_untouched(
     assert eid in s.get_message_index()  # index NOT mutated → retry next run
     assert "retention cleanup" in caplog.text
     await s.async_unload()
+
+
+# ─── async_delete_conversation ─────────────────────────────────────────
+
+
+async def test_delete_conversation_removes_memory_index_and_disk(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_storage: dict,
+) -> None:
+    """A deleted conversation is gone everywhere, and others stay."""
+    gone = "binary_sensor.meshcore_abcdef_ch_3_messages"
+    kept = "binary_sensor.meshcore_abcdef_ch_4_messages"
+    s = MessageStore(hass, config_entry)
+    await s.async_load_index()
+    try:
+        for eid in (gone, kept):
+            await s.store_message(
+                eid,
+                {"id": f"m-{eid}", "timestamp": "2026-12-21T10:00:00",
+                 "sender": "A", "text": "hi"},
+            )
+        await s.flush()
+        conv_key = f"meshcore_chat.{config_entry.entry_id}.msgs.{gone.replace('.', '_')}"
+        assert conv_key in hass_storage
+
+        assert await s.async_delete_conversation(gone) is True
+
+        assert gone not in s.get_message_index()
+        assert gone not in s._loaded_conversations
+        assert gone not in s._msg_save_timers
+        assert conv_key not in hass_storage
+        assert await s.get_messages(gone) == []
+        assert kept in s.get_message_index()
+        assert len(await s.get_messages(kept)) == 1
+    finally:
+        await s.async_unload()
+
+    # A fresh store (as after a restart) sees nothing for the deleted one.
+    s2 = MessageStore(hass, config_entry)
+    await s2.async_load_index()
+    try:
+        assert gone not in s2.get_message_index()
+        assert await s2.get_messages(gone) == []
+        assert kept in s2.get_message_index()
+    finally:
+        await s2.async_unload()
+
+
+async def test_delete_conversation_cancels_a_pending_save(
+    store: MessageStore, hass_storage: dict, config_entry: MockConfigEntry
+) -> None:
+    """An unsaved message is not written back after the delete."""
+    eid = "binary_sensor.meshcore_abcdef_ch_1_messages"
+    await store.store_message(
+        eid, {"id": "x", "timestamp": "2026-12-21T10:00:00", "sender": "A", "text": "t"}
+    )
+    assert eid in store._msg_save_timers
+
+    await store.async_delete_conversation(eid)
+    await store.flush()
+
+    conv_key = f"meshcore_chat.{config_entry.entry_id}.msgs.{eid.replace('.', '_')}"
+    assert conv_key not in hass_storage
+    assert eid not in store.get_message_index()
+
+
+async def test_delete_waits_for_a_write_already_under_way(
+    store: MessageStore, hass_storage: dict, config_entry: MockConfigEntry
+) -> None:
+    """A save in progress finishes first; the file is then removed, not recreated."""
+    import asyncio
+
+    eid = "binary_sensor.meshcore_abcdef_ch_2_messages"
+    await store.store_message(
+        eid, {"id": "w", "timestamp": "2026-12-21T10:00:00", "sender": "A", "text": "t"}
+    )
+    conv_store = store._store_for(eid)
+    real_save = conv_store.async_save
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_save(data):
+        started.set()
+        await release.wait()
+        await real_save(data)
+
+    conv_key = f"meshcore_chat.{config_entry.entry_id}.msgs.{eid.replace('.', '_')}"
+    with patch.object(conv_store, "async_save", side_effect=slow_save):
+        save_task = asyncio.ensure_future(store._save_conversation(eid))
+        await started.wait()
+        delete_task = asyncio.ensure_future(store.async_delete_conversation(eid))
+        await asyncio.sleep(0)
+        assert not delete_task.done()  # waits for the write
+        release.set()
+        await save_task
+        await delete_task
+
+    assert conv_key not in hass_storage
+
+
+async def test_evict_idle_survives_a_delete_during_its_save(
+    store: MessageStore,
+) -> None:
+    """A conversation deleted while eviction saves it does not crash eviction."""
+    eid = "binary_sensor.meshcore_abcdef_ch_5_messages"
+    await store.store_message(
+        eid, {"id": "e", "timestamp": "2026-12-21T10:00:00", "sender": "A", "text": "t"}
+    )
+    store._conversation_last_access[eid] = 0  # long idle
+    real_save = store._save_conversation
+
+    async def save_then_delete(entity_id):
+        await real_save(entity_id)
+        store._loaded_conversations.pop(entity_id, None)
+
+    with patch.object(store, "_save_conversation", side_effect=save_then_delete):
+        await store._evict_idle()  # must not raise
+    assert eid not in store._loaded_conversations
+
+
+async def test_evict_idle_keeps_a_conversation_restarted_during_its_save(
+    store: MessageStore,
+) -> None:
+    """Deleted and given a new message mid-save: the new message stays."""
+    eid = "binary_sensor.meshcore_abcdef_ch_6_messages"
+    await store.store_message(
+        eid, {"id": "old", "timestamp": "2026-12-21T10:00:00", "sender": "A", "text": "t"}
+    )
+    store._conversation_last_access[eid] = 0
+    real_save = store._save_conversation
+
+    async def save_then_restart(entity_id):
+        await real_save(entity_id)
+        await store.async_delete_conversation(entity_id)
+        await store.store_message(
+            entity_id,
+            {"id": "new", "timestamp": "2026-12-21T11:00:00", "sender": "B", "text": "n"},
+        )
+
+    with patch.object(store, "_save_conversation", side_effect=save_then_restart):
+        await store._evict_idle()
+    assert [m["id"] for m in store._loaded_conversations[eid]] == ["new"]
+
+
+async def test_evict_idle_keeps_a_message_that_arrived_during_its_save(
+    store: MessageStore,
+) -> None:
+    """A message stored while eviction saves stays in memory and unsaved-marked."""
+    eid = "binary_sensor.meshcore_abcdef_ch_8_messages"
+    await store.store_message(
+        eid, {"id": "a", "timestamp": "2026-12-21T10:00:00", "sender": "A", "text": "t"}
+    )
+    store._conversation_last_access[eid] = 0
+    conv_store = store._store_for(eid)
+    real_save = conv_store.async_save
+
+    async def save_with_arrival(data):
+        snapshot = list(data)
+        await store.store_message(
+            eid, {"id": "b", "timestamp": "2026-12-21T10:01:00", "sender": "B", "text": "u"}
+        )
+        await real_save(snapshot)
+
+    with patch.object(conv_store, "async_save", side_effect=save_with_arrival):
+        await store._evict_idle()
+    assert [m["id"] for m in store._loaded_conversations[eid]] == ["a", "b"]
+    assert eid in store._conversation_dirty
+
+
+async def test_flush_waits_for_a_save_under_way_and_keeps_its_failure(
+    store: MessageStore,
+) -> None:
+    """Flush does not finish early while a save is written, and retries its failure."""
+    import asyncio
+
+    eid = "binary_sensor.meshcore_abcdef_ch_9_messages"
+    await store.store_message(
+        eid, {"id": "f", "timestamp": "2026-12-21T10:00:00", "sender": "A", "text": "t"}
+    )
+    conv_store = store._store_for(eid)
+    started = asyncio.Event()
+    release = asyncio.Event()
+    calls = []
+
+    async def failing_then_ok(data):
+        calls.append(len(data))
+        if len(calls) == 1:
+            started.set()
+            await release.wait()
+            raise OSError("disk")
+
+    with patch.object(conv_store, "async_save", side_effect=failing_then_ok):
+        save_task = asyncio.ensure_future(store._save_conversation(eid))
+        await started.wait()
+        flush_task = asyncio.ensure_future(store.flush())
+        await asyncio.sleep(0)
+        release.set()
+        await save_task
+        await flush_task
+
+    # The failed in-flight save was retried by flush, which then succeeded.
+    assert len(calls) == 2
+    assert eid not in store._conversation_dirty
+
+
+def _seed_old_conversation(hass, config_entry, hass_storage, eid):
+    hass.config_entries.async_update_entry(
+        config_entry, options={OPT_MESSAGE_RETENTION_DAYS: 1}
+    )
+    old_ts = (datetime.now() - timedelta(days=10)).isoformat()
+    new_ts = datetime.now().isoformat()
+    conv_key = f"meshcore_chat.{config_entry.entry_id}.msgs.{eid.replace('.', '_')}"
+    _seed(hass_storage, conv_key, [
+        {"id": "stale", "timestamp": old_ts, "sender": "y", "text": "old"},
+        {"id": "kept", "timestamp": new_ts, "sender": "y", "text": "old channel"},
+    ])
+    _seed(hass_storage, f"meshcore_chat.{config_entry.entry_id}.message_index", {
+        eid: {"message_count": 2, "last_message_ts": new_ts,
+              "last_sender": "y", "last_preview": "old channel"},
+    })
+    return conv_key
+
+
+async def test_cleanup_skips_a_conversation_deleted_before_it_is_read(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage: dict
+) -> None:
+    """A delete whose file removal is still waiting: cleanup must not rewrite the file."""
+    import asyncio
+
+    first = "binary_sensor.meshcore_abcdef_ch_1_messages"
+    eid = "binary_sensor.meshcore_abcdef_ch_10_messages"
+    _seed_old_conversation(hass, config_entry, hass_storage, first)
+    conv_key = _seed_old_conversation(hass, config_entry, hass_storage, eid)
+    index_key = f"meshcore_chat.{config_entry.entry_id}.message_index"
+    hass_storage[index_key]["data"][first] = dict(hass_storage[index_key]["data"][eid])
+    s = MessageStore(hass, config_entry)
+    await s.async_load_index()
+    # Cleanup walks the index in order; delete the one it reaches second.
+    other, target = list(s.get_message_index())
+    target_key = f"meshcore_chat.{config_entry.entry_id}.msgs.{target.replace('.', '_')}"
+    try:
+        # Hold the write lock: cleanup reads the first conversation and waits
+        # to save it; the delete of the second drops its index entry and waits.
+        await s._write_lock.acquire()
+        cleanup_task = asyncio.ensure_future(s.cleanup_old_messages())
+        for _ in range(5):
+            await asyncio.sleep(0)
+        delete_task = asyncio.ensure_future(s.async_delete_conversation(target))
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert target not in s.get_message_index()
+        assert not cleanup_task.done() and not delete_task.done()
+        s._write_lock.release()
+        await delete_task
+        await cleanup_task
+        assert target_key not in hass_storage
+        assert other in s.get_message_index()
+    finally:
+        await s.async_unload()
+
+
+async def test_cleanup_survives_a_delete_during_its_save(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage: dict
+) -> None:
+    """A delete landing while cleanup writes does not crash cleanup."""
+    eid = "binary_sensor.meshcore_abcdef_ch_11_messages"
+    _seed_old_conversation(hass, config_entry, hass_storage, eid)
+    s = MessageStore(hass, config_entry)
+    await s.async_load_index()
+    conv_store = s._store_for(eid)
+    real_save = conv_store.async_save
+
+    async def save_then_drop_index(data):
+        await real_save(data)
+        s._message_index.pop(eid, None)  # as a delete waiting on the lock would
+
+    try:
+        with patch.object(conv_store, "async_save", side_effect=save_then_drop_index):
+            await s.cleanup_old_messages()  # must not raise KeyError
+        assert eid not in s.get_message_index()
+    finally:
+        await s.async_unload()
+
+
+async def test_cancelled_save_stays_marked_unsaved(store: MessageStore) -> None:
+    """A write cancelled part-way (as at shutdown) keeps the conversation unsaved."""
+    import asyncio
+
+    eid = "binary_sensor.meshcore_abcdef_ch_12_messages"
+    await store.store_message(
+        eid, {"id": "c", "timestamp": "2026-12-21T10:00:00", "sender": "A", "text": "t"}
+    )
+    with patch.object(
+        store._store_for(eid), "async_save", side_effect=asyncio.CancelledError()
+    ):
+        with pytest.raises(asyncio.CancelledError):
+            await store._save_conversation(eid)
+    assert eid in store._conversation_dirty
+    assert eid not in store._saving
+
+
+async def test_evict_idle_skips_a_conversation_being_written(
+    store: MessageStore,
+) -> None:
+    """While its write is under way, a conversation is not evicted."""
+    eid = "binary_sensor.meshcore_abcdef_ch_13_messages"
+    await store.store_message(
+        eid, {"id": "s", "timestamp": "2026-12-21T10:00:00", "sender": "A", "text": "t"}
+    )
+    store._conversation_last_access[eid] = 0
+    store._conversation_dirty.discard(eid)  # the write cleared it
+    store._saving.add(eid)
+    try:
+        await store._evict_idle()
+        assert eid in store._loaded_conversations
+    finally:
+        store._saving.discard(eid)
+
+
+async def test_cleanup_does_not_write_back_a_conversation_restarted_meanwhile(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_storage: dict,
+) -> None:
+    """Retention cleanup skips a conversation deleted and restarted while it read it."""
+    hass.config_entries.async_update_entry(
+        config_entry, options={OPT_MESSAGE_RETENTION_DAYS: 1}
+    )
+    old_ts = (datetime.now() - timedelta(days=10)).isoformat()
+    new_ts = datetime.now().isoformat()
+    eid = "binary_sensor.meshcore_abcdef_ch_7_messages"
+    conv_key = f"meshcore_chat.{config_entry.entry_id}.msgs.{eid.replace('.', '_')}"
+    _seed(hass_storage, conv_key, [
+        {"id": "stale", "timestamp": old_ts, "sender": "y", "text": "old"},
+        {"id": "kept", "timestamp": new_ts, "sender": "y", "text": "old channel"},
+    ])
+    _seed(hass_storage, f"meshcore_chat.{config_entry.entry_id}.message_index", {
+        eid: {"message_count": 2, "last_message_ts": new_ts,
+              "last_sender": "y", "last_preview": "old channel"},
+    })
+    s = MessageStore(hass, config_entry)
+    await s.async_load_index()
+    conv_store = s._store_for(eid)
+    real_load = conv_store.async_load
+
+    async def load_then_restart():
+        data = await real_load()
+        await s.async_delete_conversation(eid)
+        await s.store_message(
+            eid, {"id": "fresh", "timestamp": new_ts, "sender": "z", "text": "new channel"}
+        )
+        await s.flush()
+        return data
+
+    try:
+        with patch.object(conv_store, "async_load", side_effect=load_then_restart):
+            await s.cleanup_old_messages()
+        assert [m["id"] for m in hass_storage[conv_key]["data"]] == ["fresh"]
+    finally:
+        await s.async_unload()
+
+
+async def test_delete_conversation_without_messages_returns_false(
+    store: MessageStore,
+) -> None:
+    """Deleting a conversation that never stored anything is harmless."""
+    assert await store.async_delete_conversation("binary_sensor.none") is False
+    assert "binary_sensor.none" not in store.get_message_index()
