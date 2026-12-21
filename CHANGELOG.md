@@ -2,7 +2,35 @@
 
 All notable changes to **MeshCore Chat for Home Assistant** are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) loosely; entries are most-recent-first.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-21
+
+### Tested with
+
+- **meshcore-ha v3.0.7** on a live installation. Its files there are the same as the v3.0.7 release. Older and newer meshcore-ha versions were not checked for this release.
+- **Home Assistant** 2026.12.2 for the try-outs up to 18 December, 2026.12.3 for the channel removal try-out, and 2026.10.4 in tests.
+- **meshcore_py** 2.3.22.
+- **MeshCore firmware** 1.19.0 on the companion radio.
+- On a real radio, and on an iPhone in the Home Assistant app:
+  - **Phone notifications:** the bell, **All messages**, **Mentions only** and **Off**; a notification arriving and tapping it opening the conversation; no notification while the conversation is open on screen; showing only the sender's name; the phone list and the Settings checkbox.
+  - **Filter direct messages by node type** and the **message length counter,** in a browser and on the phone.
+  - **Chat icons coloured by node type,** looked at on the live installation.
+  - **The iPhone layout** and the one-line message box that grows as you type.
+  - **Removing a channel:** a new channel added to the same slot started with no messages.
+
+Not confirmed on a real radio or phone. These were checked with tests only:
+
+- notifications for a second Home Assistant user, and for a second radio
+- the Nodes page's **Message** button opening the chat on a phone
+- Enter starting a new line on a phone, and still sending on a laptop with a touch screen
+
+### Requirements
+
+These are the same as meshcore-ha v3.0.7 itself requires, plus one package of Chat's own.
+
+- Home Assistant 2025.6.0 or newer.
+- meshcore-ha: checked with v3.0.7. Newer and older versions were not checked for this release.
+- Chat uses two Python packages that meshcore-ha installs: `meshcore` (the meshcore_py library) 2.3.11 or newer but older than 2.3.23, which is the range meshcore-ha v3.0.7 asks for, and `pynacl` 1.5.0 or newer. Chat also needs `regex` 2024.11.6 or newer, which Home Assistant installs if it is missing.
+- Phone notifications need the Home Assistant app on the phone, signed in as the person who turns the bell on.
 
 ### Added
 
@@ -15,7 +43,6 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 - **On a phone, Enter starts a new line (#95).** Phone keyboards have no Shift+Enter, so there was no way to type a second line. Now the Enter key on a phone or tablet starts a new line, and you send with the send button (or Ctrl+Enter, or Cmd+Enter on Apple keyboards). On a computer, Enter still sends and Shift+Enter still starts a new line, also on laptops with a touch screen. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 - **The message box starts one line tall and grows as you type.** An empty message box used to be two lines tall. It now starts at one line, about the height of the send button, and gets taller line by line as you type, up to four lines; after that it scrolls. It goes back to one line after you send.
 - **Type filter buttons show the full node colour.** The coloured line on the type buttons in the chat list, the **Manage** window and the Nodes page now uses the same colour as the node icons, instead of a faded copy that looked darker.
-
 - **Chat icons are coloured by node type (#87).** In the chat list and in the **Manage** window, each contact's round icon now shows what kind of node it is: green for clients, orange for repeaters, purple for room servers and grey for sensors. These are the colours the Nodes page already uses. Channels now use the panel's main colour instead of orange, so they no longer look like repeaters. The filter buttons in the chat list and the **Manage** window have a lighter look to match, and the icon in a node's details window uses slightly darker shades of the same colours. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 
 ### Fixed
@@ -24,6 +51,11 @@ All notable changes to **MeshCore Chat for Home Assistant** are documented here.
 - **On a phone, a node's Message button opens the chat.** On the Nodes page, Message switched to the Chat tab but left you on the list of chats, so you had to find and tap the chat yourself. It now opens that chat, the same way tapping a notification does.
 - **The panel fits the iPhone screen (#93, #95).** In the Home Assistant app on an iPhone, the panel was taller than the screen, so you had to scroll to reach the message box. It now fits. Lists run all the way to the bottom edge, and the message box stays just above the bar you swipe to go home. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
 - **No more blank space under the Devices page or the spam filter card (#95).** On a phone you could scroll the Devices page past its end into empty space, and the spam filter card in Settings had a large empty area under it. Both now end where their content ends. Thanks to [@Sodium-Hydrogen](https://github.com/Sodium-Hydrogen) for this change.
+
+### Maintenance
+
+- Build tools updated for security advisories: Vite 8.1.7, and `semver` 6.3.2 under Babel. Babel and Rollup also got minor updates. The panel you install is not changed by these.
+- The GitHub code scanning (CodeQL) steps now use version 4.39.7, which fixes a security advisory in the scanning tool itself.
 
 ## [0.5.0] - 2026-12-11
 

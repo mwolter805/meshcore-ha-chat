@@ -6,12 +6,15 @@ A sidebar chat panel and persistent message store for the [MeshCore](https://mes
 
 Works as a **companion** to the [core meshcore integration](https://github.com/meshcore-dev/meshcore-ha) — install both. This integration does not drive the radio itself; it adds a chat UI, message persistence, and search on top of the events and services exposed by the core integration.
 
-> **Status:** v0.5 in active development.
+> **Status:** v0.6 in active development.
 
-## Features (v0.5)
+## Features (v0.6)
 
 - Sidebar chat panel with channels, DMs, and contact list
 - Chat list ordered by latest activity (channels and DMs each newest first) or in a fixed order (Settings → Chat)
+- Phone notifications for the conversations you choose: all messages, only messages that name your radio, or none
+- Direct messages filtered by node type (clients, repeaters, room servers, sensors)
+- A counter that shows how much room is left in a message
 - Persistent message history (survives Home Assistant restarts)
 - Trace / path-discovery dialog with route visualization
 - Per-conversation search
@@ -118,7 +121,7 @@ For a walkthrough of common tasks (adding contacts, managing channels, issuing c
 ## Requirements
 
 - Home Assistant 2025.6.0 or newer
-- The core [meshcore integration](https://github.com/meshcore-dev/meshcore-ha) installed and configured. MeshCore Chat 0.5.0 was checked with **v3.0.6**; newer and older versions were not checked for this release. The per-channel region scope selector and the "All regions" option rely on the message `scope` argument and the inbound `region_scope` / `flood_scope` fields that landed in the core integration's v2.7.0 (released 2026-05-31). The chat companion also calls the structured query services (`meshcore.get_contacts`, `meshcore.trace`) introduced in 2.6.0; on a core older than 2.6.0 the trace dialog returns a *"service not registered"* error and the contact list falls back to a legacy code path with a one-time warning in the logs.
+- The core [meshcore integration](https://github.com/meshcore-dev/meshcore-ha) installed and configured. MeshCore Chat 0.6.0 was checked with **v3.0.7**; newer and older versions were not checked for this release. The per-channel region scope selector and the "All regions" option rely on the message `scope` argument and the inbound `region_scope` / `flood_scope` fields that landed in the core integration's v2.7.0 (released 2026-05-31). The chat companion also calls the structured query services (`meshcore.get_contacts`, `meshcore.trace`) introduced in 2.6.0; on a core older than 2.6.0 the trace dialog returns a *"service not registered"* error and the contact list falls back to a legacy code path with a one-time warning in the logs.
 - The `regex` Python package 2024.11.6 or newer, for the spam filter. Recent Home Assistant versions already include it; otherwise Home Assistant installs it when Chat starts.
 
 ## Security
@@ -142,7 +145,7 @@ Security issues can be reported privately — see [SECURITY.md](SECURITY.md). Fo
 
 ## Known limitations
 
-- **Checked with meshcore-ha v3.0.6 only.** Newer and older versions were not checked for this release. The per-channel region scope selector and "All regions" option need core-integration support that landed in v2.7.0; Trace and Get Contacts use upstream services from 2.6.0, and older cores fall back to direct coordinator reads where supported.
+- **Checked with meshcore-ha v3.0.7 only.** Newer and older versions were not checked for this release. The per-channel region scope selector and "All regions" option need core-integration support that landed in v2.7.0; Trace and Get Contacts use upstream services from 2.6.0, and older cores fall back to direct coordinator reads where supported.
 - **Message archive is not a long-term log.** Default retention is 90 days, capped at 500 messages per conversation. Configurable via Settings → MeshCore Chat → Configure (range 1–365 days, 50–5000 messages).
 - **Discover-mode traces don't always return.** Flood path discovery on multi-hop routes sometimes silently drops. If a **Discover** trace fails, switch to **Select repeaters** or **Enter path** in the trace dialog to specify the route explicitly.
 
