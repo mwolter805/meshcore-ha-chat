@@ -50,6 +50,14 @@ from .spam_filter import (
     exact_sender_pattern,
     get_spam_filter,
 )
+from .notifications import (
+    CONTACT_PREFIX_LEN,
+    KIND_CHANNEL,
+    KINDS,
+    LEVELS,
+    conversation_key,
+    get_notifier,
+)
 from .unread_tracking import EVENT_UNREAD_UPDATED
 from .utils import entry_flood_scopes, format_entity_id, sanitize_name
 
@@ -494,6 +502,12 @@ def async_register_ws_commands(hass: HomeAssistant) -> None:
 
     # Live event relay for every signed-in user
     websocket_api.async_register_command(hass, ws_subscribe_events)
+
+    # Conversation bells and phone notifications (each user's own)
+    websocket_api.async_register_command(hass, ws_get_notification_settings)
+    websocket_api.async_register_command(hass, ws_set_notification_settings)
+    websocket_api.async_register_command(hass, ws_set_conversation_bell)
+    websocket_api.async_register_command(hass, ws_subscribe_viewing)
 
     _LOGGER.debug("Registered MeshCore Chat WebSocket API commands")
 
@@ -3989,3 +4003,126 @@ def ws_subscribe_events(hass, connection, msg):
     connection.send_result(msg["id"])
     for event_type in dict.fromkeys(msg["events"]):
         unsubs.append(hass.bus.async_listen(event_type, _make_listener(event_type)))
+
+
+# ─── Conversation notifications ──────────────────────────────────────
+# Each command acts only on the signed-in user's own settings.
+
+
+def _notify_conversation_key(hass, msg) -> str | None:
+    """The validated conversation key of a bell or viewing command."""
+    entry_id = msg["entry_id"]
+    kind = msg["kind"]
+    ident = str(msg["chat"]).strip()
+    if _resolve_coordinator(hass, entry_id) is None:
+        return None
+    if kind == KIND_CHANNEL:
+        if not ident.isascii() or not ident.isdigit():
+            return None
+        # "02" and "2" are the same channel; events carry it as "2".
+        ident = str(int(ident))
+    else:
+        lowered = ident.lower()
+        if len(lowered) < CONTACT_PREFIX_LEN or any(
+            ch not in "0123456789abcdef" for ch in lowered
+        ):
+            return None
+    return conversation_key(entry_id, kind, ident)
+
+
+_CONVERSATION_SCHEMA = {
+    vol.Required("entry_id"): str,
+    vol.Required("kind"): vol.In(KINDS),
+    vol.Required("chat"): vol.Any(str, int),
+}
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "meshcore_chat/get_notification_settings"}
+)
+@callback
+def ws_get_notification_settings(hass, connection, msg):
+    """Return the user's phone, text setting, bells and own phones."""
+    notifier = get_notifier(hass)
+    if notifier is None or connection.user is None:
+        connection.send_error(msg["id"], "not_ready", _t("notify_unavailable"))
+        return
+    connection.send_result(msg["id"], notifier.settings_for(connection.user.id))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "meshcore_chat/set_notification_settings",
+        vol.Optional("service"): vol.Any(None, str),
+        vol.Optional("sender_only"): bool,
+    }
+)
+@callback
+def ws_set_notification_settings(hass, connection, msg):
+    """Choose the user's phone and whether notifications show message text."""
+    notifier = get_notifier(hass)
+    if notifier is None or connection.user is None:
+        connection.send_error(msg["id"], "not_ready", _t("notify_unavailable"))
+        return
+    kwargs: dict = {}
+    if "service" in msg:
+        kwargs["service"] = msg["service"]
+    if "sender_only" in msg:
+        kwargs["sender_only"] = msg["sender_only"]
+    try:
+        notifier.set_settings(connection.user.id, **kwargs)
+    except ValueError:
+        connection.send_error(msg["id"], "invalid_format", _t("notify_unknown_phone"))
+        return
+    connection.send_result(msg["id"], notifier.settings_for(connection.user.id))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "meshcore_chat/set_conversation_bell",
+        **_CONVERSATION_SCHEMA,
+        vol.Required("level"): vol.In(LEVELS),
+    }
+)
+@callback
+def ws_set_conversation_bell(hass, connection, msg):
+    """Set the user's bell on one conversation: off, mentions or all."""
+    notifier = get_notifier(hass)
+    if notifier is None or connection.user is None:
+        connection.send_error(msg["id"], "not_ready", _t("notify_unavailable"))
+        return
+    key = _notify_conversation_key(hass, msg)
+    if key is None:
+        connection.send_error(msg["id"], "not_found", _t("notify_unknown_conversation"))
+        return
+    try:
+        notifier.set_bell(connection.user.id, key, msg["level"])
+    except ValueError:
+        connection.send_error(msg["id"], "invalid_format", _t("notify_no_phone"))
+        return
+    connection.send_result(msg["id"], notifier.settings_for(connection.user.id))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "meshcore_chat/subscribe_viewing",
+        **_CONVERSATION_SCHEMA,
+    }
+)
+@callback
+def ws_subscribe_viewing(hass, connection, msg):
+    """Hold a conversation open for the user: no notifications for it.
+
+    The hold lasts until the panel unsubscribes or the connection closes,
+    so a closed tab or a lost phone connection never silences a bell.
+    """
+    notifier = get_notifier(hass)
+    if notifier is None or connection.user is None:
+        connection.send_error(msg["id"], "not_ready", _t("notify_unavailable"))
+        return
+    key = _notify_conversation_key(hass, msg)
+    if key is None:
+        connection.send_error(msg["id"], "not_found", _t("notify_unknown_conversation"))
+        return
+    connection.subscriptions[msg["id"]] = notifier.add_viewer(connection.user.id, key)
+    connection.send_result(msg["id"])

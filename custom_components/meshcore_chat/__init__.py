@@ -41,6 +41,7 @@ from .const import (
 )
 from .channel_scopes import ChannelScopeStore
 from .message_store import MessageStore
+from .notifications import ConversationNotifier, get_notifier
 from .panel import async_register_panel, async_remove_panel
 from .spam_filter import SpamFilter, get_spam_filter
 from .unread_tracking import EVENT_UNREAD_UPDATED, UnreadTracker
@@ -219,6 +220,13 @@ async def async_setup_entry(
         spam_filter = SpamFilter(hass)
         await spam_filter.async_load()
         bucket["spam_filter"] = spam_filter
+
+    # Conversation bells and phone notifications: one process-wide store
+    # of each Home Assistant user's settings.
+    if "notifier" not in bucket:
+        notifier = ConversationNotifier(hass)
+        await notifier.async_load()
+        bucket["notifier"] = notifier
 
     # Register WS commands once (idempotent registration would be ideal but
     # HA's websocket_api raises on duplicate types — guard with a flag on the
@@ -449,7 +457,7 @@ def _make_message_handler(hass: HomeAssistant, entry_id: str):
         else:
             record.setdefault("delivery_status", "sent")
 
-        await store.store_message(entity_id, record)
+        newly_stored = await store.store_message(entity_id, record)
 
         # Inbound (non-outgoing) messages may have advanced the unread
         # count for this conversation. Compute the new derived count
@@ -479,6 +487,17 @@ def _make_message_handler(hass: HomeAssistant, entry_id: str):
                     EVENT_UNREAD_UPDATED,
                     {"entity_id": entity_id, "unread_count": new_count},
                 )
+
+        # Phone notifications for conversations with a bell. A failure
+        # here must never stop the message from being stored or counted.
+        notifier = get_notifier(hass)
+        if notifier is not None and not record["outgoing"]:
+            try:
+                await notifier.async_handle_message(
+                    data, newly_stored=newly_stored is not False
+                )
+            except Exception:  # pragma: no cover - defensive
+                _LOGGER.exception("Conversation notification failed")
 
     return _handle
 

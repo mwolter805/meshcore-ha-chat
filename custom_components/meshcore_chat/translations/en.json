@@ -99,6 +99,18 @@
     "spam_rule_invalid_field": {
       "message": "A rule must check the message text or the sender's name."
     },
+    "notify_no_phone": {
+      "message": "Choose a phone for notifications first."
+    },
+    "notify_unknown_phone": {
+      "message": "That phone is not one of your Home Assistant app phones."
+    },
+    "notify_unavailable": {
+      "message": "Notifications are not ready yet. Try again in a moment."
+    },
+    "notify_unknown_conversation": {
+      "message": "That radio or conversation was not found."
+    },
     "spam_rule_too_many_rules": {
       "message": "This radio already has 50 rules. Delete one first."
     }
