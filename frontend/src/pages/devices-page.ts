@@ -181,6 +181,7 @@ export class DevicesPage extends LitElement {
          shrinks below its icons, the name's minimum and the Update marker;
          when even that does not fit, the status badge gives way instead. */
       .row-toggle {
+        position: relative;
         display: flex;
         align-items: center;
         flex: 1 1 auto;
@@ -268,6 +269,8 @@ export class DevicesPage extends LitElement {
 
       .visually-hidden {
         position: absolute;
+        top: 0;
+        left: 0;
         width: 1px;
         height: 1px;
         overflow: hidden;
