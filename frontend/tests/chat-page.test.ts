@@ -955,6 +955,25 @@ describe('indicator visibility', () => {
 
 // ─── Region scope — send threading + header chip ─────────────────────────
 
+describe('sending to a contact whose pubkey prefix is all digits', () => {
+  it('sends a direct message, not a channel message', async () => {
+    const page = await mountChatPage({
+      selectedId: '123456789012',
+      conversations: [makeContact('123456789012')],
+    });
+    const p = priv(page);
+    vi.mocked(api.sendDirectMessage).mockClear();
+    vi.mocked(api.sendChannelMessage).mockClear();
+    p._inputText = 'hello';
+    p._conversationResolved = true;
+    await p._sendMessage();
+    expect(api.sendDirectMessage).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.sendDirectMessage).mock.calls[0].slice(1, 3)).toEqual(['123456789012', 'hello']);
+    expect(api.sendChannelMessage).not.toHaveBeenCalled();
+    expect(p._messageStore!.messages.some(m => m.deliveryStatus?.status === 'failed')).toBe(false);
+  });
+});
+
 describe('explicit send rejection recovery', () => {
   it('marks only the rejected call failed and restores its text', async () => {
     const page = await mountChatPage({ selectedId: '0', conversations: [makeChannel(0)] });

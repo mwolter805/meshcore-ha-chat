@@ -2,6 +2,15 @@ import type { RenderItem } from '../types';
 import { MARK_READ_GRACE_PERIOD_MS } from '../constants';
 
 /**
+ * Whether a conversation id is a channel index ("0" to "255") and not a
+ * contact's pubkey prefix. A prefix is hex and can consist of digits only
+ * ("123456789012"), so the length decides, not just the digits.
+ */
+export function isChannelId(id: string): boolean {
+  return /^\d{1,3}$/.test(id);
+}
+
+/**
  * Backend payload shape for `meshcore_chat/get_unread_counts`. The
  * response was extended from a bare `unread` map to
  * `{ unread, last_read }`; `getUnreadAndLastRead` in `api.ts` returns
@@ -503,7 +512,7 @@ export class UnreadController {
       return counts[directKey];
     }
 
-    const isChannel = /^\d+$/.test(idOrSelectedId);
+    const isChannel = isChannelId(idOrSelectedId);
     const channelNeedle = nodePrefix
       ? `meshcore_${nodePrefix}_ch_${idOrSelectedId}_messages`
       : null;
@@ -538,7 +547,7 @@ export class UnreadController {
    */
   lastActivity(id: string | null, nodePrefix: string | null): number {
     if (!id) return 0;
-    const isChannel = /^\d+$/.test(id);
+    const isChannel = isChannelId(id);
     const channelNeedle = nodePrefix
       ? `meshcore_${nodePrefix}_ch_${id}_messages`
       : null;
