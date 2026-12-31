@@ -289,6 +289,32 @@ describe('UnreadController — badgeCount matches the two pre-refactor impls', (
   });
 });
 
+// ─── all-digit contact prefix ────────────────────────────────────────────
+
+describe('UnreadController — contact whose pubkey prefix is all digits', () => {
+  const entityId = 'binary_sensor.meshcore_aa1234_123456_messages';
+
+  it('finds its unread count', () => {
+    const c = seeded({ ...FIXTURE, [entityId]: 6 });
+    expect(c.badgeCount('123456789012', 'aa1234')).toBe(6);
+    expect(c.badgeCount('123456789012', null)).toBe(6);
+  });
+
+  it('finds its last activity', () => {
+    const c = new UnreadController();
+    c.ingestBackendData(
+      { unread: {}, last_read: {}, last_message_at: { [entityId]: '2026-06-09T08:00:00Z' } },
+      null,
+    );
+    expect(c.lastActivity('123456789012', 'aa1234')).toBe(Date.parse('2026-06-09T08:00:00Z'));
+  });
+
+  it('still treats every channel index as a channel', () => {
+    const channel = 'binary_sensor.meshcore_aa1234_ch_255_messages';
+    expect(seeded({ [channel]: 2 }).badgeCount('255', 'aa1234')).toBe(2);
+  });
+});
+
 // ─── mark-read-requested plumbing ────────────────────────────────────────
 
 describe('UnreadController — mark-read-requested plumbing', () => {

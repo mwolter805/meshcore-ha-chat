@@ -2,7 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { HomeAssistant, PanelConfig, Contact, Channel } from '../types';
 import { MessageStore } from '../chat/message-store';
-import { UnreadController, markReadTailKey, pillLabel } from '../chat/unread-controller';
+import { UnreadController, isChannelId, markReadTailKey, pillLabel } from '../chat/unread-controller';
 import { buildRenderItems } from '../chat/message-parser';
 import { discoverChannelEntity, discoverContactEntity } from '../chat/entity-resolver';
 import { sendDirectMessage, sendChannelMessage, saveSpamRule } from '../api';
@@ -1725,15 +1725,14 @@ export class ChatPage extends LitElement {
   /**
    * Determine whether selectedId refers to a contact or a channel.
    * Channel IDs are small integers ("0", "1", …); contact IDs are hex pubkey
-   * prefixes ("A1B2C3…").  Using the ID format is authoritative and does not
-   * depend on the conversation being present in the (filtered) conversations
-   * array — fixing the bug where an out-of-sync array caused DMs to be
-   * routed as channel messages.
+   * prefixes ("A1B2C3…"), which can be all digits too.  Using the ID format
+   * is authoritative and does not depend on the conversation being present in
+   * the (filtered) conversations array — fixing the bug where an out-of-sync
+   * array caused DMs to be routed as channel messages.
    */
   private _isContact(): boolean {
     if (!this.selectedId) return false;
-    // Channel indices are purely numeric; anything else is a contact pubkey
-    return !/^\d+$/.test(this.selectedId);
+    return !isChannelId(this.selectedId);
   }
 
   private _onManageRequested() {
